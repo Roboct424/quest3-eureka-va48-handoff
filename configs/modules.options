@@ -1,0 +1,8 @@
+options arm_smmu handoff_adopt=1 handoff_skip_tcu_icc=1 handoff_s1_bypass_sids=64,96 handoff_takeover_devs=smmu_sde_unsec_cb handoff_reuse_cb_devs=gfx3d_user,gfx3d_lpac
+options dwc3_msm handoff_adopt=0
+options qcom_dload_mode download_mode=0 emmc_dload=0
+options smcinvoke_mod handoff_probe_once=0
+options qcom_scm r70_fail_stop=1
+options tmecom_intf r70_fail_stop=1
+options msm_drm r73_rsc_mode2_exit=2 r73_splash_probe=0 r73_dcp_left=0 r73_cp_ms=0
+

@@ -1,0 +1,282 @@
+diff --git a/drivers/misc/Kconfig b/drivers/misc/Kconfig
+index 03465c40f..ba255bae7 100644
+--- a/drivers/misc/Kconfig
++++ b/drivers/misc/Kconfig
+@@ -539,4 +539,13 @@ source "drivers/misc/habanalabs/Kconfig"
+ source "drivers/misc/isl97900_led/Kconfig"
+ source "drivers/misc/uacce/Kconfig"
+ source "drivers/misc/hdcp/Kconfig"
++config QUEST_HANDOFF
++	bool "Quest 3S EL1 handoff bring-up aids"
++	depends on ARM64
++	help
++	  Bring-up aids for a kernel started by a hot handoff rather than by
++	  the bootloader: a deadman timer that restarts the machine if boot
++	  stalls, and a boot banner describing exception/translation state.
++
++
+ endmenu
+diff --git a/drivers/misc/Makefile b/drivers/misc/Makefile
+index 47e8c99eb..8599b2d5c 100644
+--- a/drivers/misc/Makefile
++++ b/drivers/misc/Makefile
+@@ -67,3 +67,4 @@ qseecom-mod-$(CONFIG_COMPAT)	+= compat_qseecom.o
+ obj-$(CONFIG_WIGIG_SENSING_SPI)	+= wigig_sensing.o
+ obj-$(CONFIG_KINECTICS_XR_NORDIC) += kxrctrl/
+ obj-$(CONFIG_NTSYNC)		+= ntsync.o
++obj-$(CONFIG_QUEST_HANDOFF)	+= quest_handoff.o
+diff --git a/drivers/misc/quest_handoff.c b/drivers/misc/quest_handoff.c
+new file mode 100644
+index 000000000..9958a9b70
+--- /dev/null
++++ b/drivers/misc/quest_handoff.c
+@@ -0,0 +1,138 @@
++﻿// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * quest_handoff - bring-up aids for a kernel started by the EL1 hot handoff
++ * (quest3s-el1-kexec) instead of by the bootloader.
++ *
++ * A handed-off kernel has no UART and no bootloader console on this device.
++ * The only log that survives is the ramoops console zone, and it can only be
++ * read after the machine returns to the stock kernel.  Two things are needed
++ * for that to work on the first attempt:
++ *
++ *   1. a reliable way back to the stock kernel even when userspace never
++ *      runs, so that the log is actually recoverable;
++ *   2. a warm reset, because a PMIC/cold reset loses the DDR contents that
++ *      hold the ramoops zone.
++ *
++ * deadman=<seconds> arms a timer early in boot; when it expires the kernel
++ * restarts itself through the normal restart path, which with reboot=w on the
++ * command line issues PSCI SYSTEM_RESET2 (warm).  Userspace disarms or
++ * re-arms it by writing to
++ *   /sys/module/quest_handoff/parameters/deadman
++ * so a successful boot can keep the machine alive, and a test script can give
++ * itself a bounded extension while it works.
++ *
++ * banner=1 prints the execution state the handoff produced (exception level,
++ * translation control, MMU state) as the first thing in the log.
++ */
++
++#include <linux/init.h>
++#include <linux/jiffies.h>
++#include <linux/kernel.h>
++#include <linux/module.h>
++#include <linux/moduleparam.h>
++#include <linux/printk.h>
++#include <linux/reboot.h>
++#include <linux/timer.h>
++
++#ifdef CONFIG_ARM64
++#include <asm/cputype.h>
++#include <asm/memory.h>
++#include <asm/sysreg.h>
++#endif
++
++#define QH_DEADMAN_MAX 3600u
++
++static unsigned int deadman_secs;
++static bool banner = true;
++static struct timer_list deadman_timer;
++static bool deadman_ready;
++
++static void quest_deadman_fire(struct timer_list *unused)
++{
++	pr_emerg("quest_handoff: deadman expired after %us, restarting\n",
++		 deadman_secs);
++	/*
++	 * Console drivers (including ramoops) are written synchronously by
++	 * printk, so the line above is already in the persistent zone.
++	 */
++	emergency_restart();
++}
++
++static void quest_deadman_apply(void)
++{
++	if (!deadman_ready)
++		return;
++	if (deadman_secs)
++		mod_timer(&deadman_timer,
++			  jiffies + msecs_to_jiffies(deadman_secs * 1000u));
++	else
++		del_timer_sync(&deadman_timer);
++}
++
++static int quest_deadman_set(const char *val, const struct kernel_param *kp)
++{
++	unsigned int secs;
++	int ret;
++
++	ret = kstrtouint(val, 0, &secs);
++	if (ret)
++		return ret;
++	if (secs > QH_DEADMAN_MAX)
++		return -ERANGE;
++	deadman_secs = secs;
++	quest_deadman_apply();
++	pr_info("quest_handoff: deadman %s (%us)\n",
++		secs ? "armed" : "disarmed", secs);
++	return 0;
++}
++
++static const struct kernel_param_ops quest_deadman_ops = {
++	.set = quest_deadman_set,
++	.get = param_get_uint,
++};
++
++module_param_cb(deadman, &quest_deadman_ops, &deadman_secs, 0644);
++MODULE_PARM_DESC(deadman, "seconds before an automatic restart (0 disables)");
++
++module_param(banner, bool, 0444);
++MODULE_PARM_DESC(banner, "print the exception/translation state at boot");
++
++#ifdef CONFIG_ARM64
++static void quest_print_banner(void)
++{
++	u64 el = read_sysreg(CurrentEL) >> 2;
++	u64 sctlr = read_sysreg(sctlr_el1);
++	u64 tcr = read_sysreg(tcr_el1);
++
++	pr_info("quest_handoff: EL%llu sctlr_el1=0x%016llx mmu=%s tcr_el1=0x%016llx t0sz=%llu t1sz=%llu\n",
++		el, sctlr, (sctlr & 1) ? "on" : "off", tcr,
++		tcr & 0x3f, (tcr >> 16) & 0x3f);
++	pr_info("quest_handoff: va_bits=%d page_shift=%d pgtable_levels=%d midr=0x%08x\n",
++		VA_BITS, PAGE_SHIFT, CONFIG_PGTABLE_LEVELS,
++		(unsigned int)read_cpuid_id());
++}
++#else
++static void quest_print_banner(void) { }
++#endif
++
++static int __init quest_handoff_init(void)
++{
++	if (banner)
++		quest_print_banner();
++	timer_setup(&deadman_timer, quest_deadman_fire, 0);
++	deadman_ready = true;
++	if (deadman_secs) {
++		pr_info("quest_handoff: deadman armed (%us); write 0 to /sys/module/quest_handoff/parameters/deadman to cancel\n",
++			deadman_secs);
++		quest_deadman_apply();
++	}
++	return 0;
++}
++/*
++ * early_initcall so the timer covers the whole driver bring-up, which is
++ * where a handed-off kernel is most likely to stop.
++ */
++early_initcall(quest_handoff_init);
++
++MODULE_DESCRIPTION("Quest 3S EL1 handoff bring-up aids");
++MODULE_LICENSE("GPL v2");
+diff --git a/drivers/soc/qcom/rpmh-rsc.c b/drivers/soc/qcom/rpmh-rsc.c
+index df06fd52e..83dc1e886 100644
+--- a/drivers/soc/qcom/rpmh-rsc.c
++++ b/drivers/soc/qcom/rpmh-rsc.c
+@@ -223,6 +223,74 @@ static void write_tcs_reg_sync(const struct rsc_drv *drv, int reg, int tcs_id,
+ 	       data, tcs_id, reg);
+ }
+ 
++
++static void write_tcs_reg_flush(const struct rsc_drv *drv, int reg, int tcs_id,
++				u32 data)
++{
++	writel(data, tcs_reg_addr(drv, reg, tcs_id));
++	/* Flush the posted write without waiting for the TCS to go idle. */
++	(void)readl(tcs_reg_addr(drv, reg, tcs_id));
++}
++
++/**
++ * rpmh_rsc_clear_stale_state() - drop TCS state left by a warm handoff
++ * @drv: The RSC controller.
++ *
++ * A kernel entered through the EL1 kexec handoff inherits the RSC exactly as
++ * the previous kernel left it.  In particular, an active TCS whose completion
++ * interrupt had not been handled yet can still have CMD_ENABLE,
++ * CMD_WAIT_FOR_CMPL and the AMC trigger bits set.  The new driver starts with
++ * an empty tcs_in_use bitmap, so without this cleanup it can select that TCS
++ * and wait for a completion that was already consumed by the old kernel.
++ *
++ * Stop any armed TCS, clear its command state and drop pending IRQ status
++ * before the first request is submitted.  A cold boot reads all zeroes here,
++ * so this is a no-op apart from the IRQ disable that probe re-enables below.
++ */
++static void rpmh_rsc_clear_stale_state(struct rsc_drv *drv)
++{
++	u32 ctrl, cmd_enable, cmd_wait, irq_status;
++	int i;
++
++	writel_relaxed(0, drv->tcs_base + RSC_DRV_IRQ_ENABLE);
++
++	irq_status = readl_relaxed(drv->tcs_base + RSC_DRV_IRQ_STATUS);
++	if (irq_status)
++		writel_relaxed(irq_status, drv->tcs_base + RSC_DRV_IRQ_CLEAR);
++
++	for (i = 0; i < drv->num_tcs; i++) {
++		ctrl = read_tcs_reg(drv, RSC_DRV_CONTROL, i);
++		cmd_enable = read_tcs_reg(drv, RSC_DRV_CMD_ENABLE, i);
++		cmd_wait = read_tcs_reg(drv, RSC_DRV_CMD_WAIT_FOR_CMPL, i);
++
++		if (!(ctrl & (TCS_AMC_MODE_TRIGGER | TCS_AMC_MODE_ENABLE)) &&
++		    !cmd_enable && !cmd_wait)
++			continue;
++
++		if (ctrl & TCS_AMC_MODE_TRIGGER) {
++			ctrl &= ~TCS_AMC_MODE_TRIGGER;
++			write_tcs_reg_flush(drv, RSC_DRV_CONTROL, i, ctrl);
++		}
++		if (ctrl & TCS_AMC_MODE_ENABLE) {
++			ctrl &= ~TCS_AMC_MODE_ENABLE;
++			write_tcs_reg_flush(drv, RSC_DRV_CONTROL, i, ctrl);
++		}
++		if (cmd_enable)
++			write_tcs_reg_flush(drv, RSC_DRV_CMD_ENABLE, i, 0);
++		if (cmd_wait)
++			write_tcs_reg_flush(drv, RSC_DRV_CMD_WAIT_FOR_CMPL, i, 0);
++
++		pr_info("rpmh-rsc: %s: cleared stale TCS %d (ctrl=%#x cmd=%#x wait=%#x)\n",
++			drv->name, i, ctrl, cmd_enable, cmd_wait);
++	}
++
++	/* A stopped TCS can still raise a final completion interrupt. */
++	irq_status = readl_relaxed(drv->tcs_base + RSC_DRV_IRQ_STATUS);
++	if (irq_status)
++		writel_relaxed(irq_status, drv->tcs_base + RSC_DRV_IRQ_CLEAR);
++	wmb();
++}
++
+ /**
+  * tcs_is_free() - Return if a TCS is totally free.
+  * @drv:    The RSC controller.
+@@ -236,7 +304,16 @@ static void write_tcs_reg_sync(const struct rsc_drv *drv, int reg, int tcs_id,
+  */
+ static bool tcs_is_free(struct rsc_drv *drv, int tcs_id)
+ {
+-	return !test_bit(tcs_id, drv->tcs_in_use);
++	if (test_bit(tcs_id, drv->tcs_in_use))
++		return false;
++
++	/*
++	 * A TCS left busy by the kernel we replaced is free from the software
++	 * point of view but not from the hardware point of view.  STATUS reads
++	 * zero while a TCS is busy, so do not claim such a TCS until the old
++	 * transfer has actually completed.
++	 */
++	return read_tcs_reg(drv, RSC_DRV_STATUS, tcs_id) != 0;
+ }
+ 
+ /**
+@@ -1348,6 +1425,13 @@ static int rpmh_rsc_probe(struct platform_device *pdev)
+ 	init_waitqueue_head(&drv->tcs_wait);
+ 	bitmap_zero(drv->tcs_in_use, MAX_TCS_NR);
+ 
++	/*
++	 * The bootloader does not reset the RSC across the warm handoff.
++	 * Drop command/IRQ state left by the previous kernel before the
++	 * first request can claim a TCS.
++	 */
++	rpmh_rsc_clear_stale_state(drv);
++
+ 	irq = platform_get_irq(pdev, drv->id);
+ 	if (irq < 0)
+ 		return irq;

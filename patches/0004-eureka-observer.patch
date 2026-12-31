@@ -1,0 +1,197 @@
+--- a/lab/r73/observer/android-init-r73-acm.c
++++ b/lab/r73/observer/android-init-r73-acm.c
+@@ -902,7 +902,7 @@
+  * message (reboot_into_recovery --prompt_and_wipe_data) and the next cold
+  * boot would stop in recovery. If read-only cannot be confirmed in time, the
+  * deadman restarts at once: nothing in Android has touched misc by then. */
+-#define R73_MISC_DEADLINE_S 9
++#define R73_MISC_DEADLINE_S 60
+ static long long r73_uptime_s(void);
+ static int r73_deadman_write(unsigned secs);
+ static int r73_find_part(const char *want, dev_t *dev, char *name, size_t cap)
+@@ -957,6 +957,19 @@
+             unlink("/dev/r73-misc");
+         }
+     }
++    {
++        char uh[512];
++        int un = read_text("/sys/kernel/ufs_handoff", uh, sizeof uh);
++        if (kw >= 0) {
++            if (un > 0) {
++                char *nl = strchr(uh, '\n');
++                if (nl) *nl = 0;
++                dprintf(kw, "<4>R73_UFS_HANDOFF %s\n", uh);
++            } else {
++                dprintf(kw, "<4>R73_UFS_HANDOFFERR rc=%d\n", un);
++            }
++        }
++    }
+     if (kw >= 0) dprintf(kw, "<4>R73_MISC_RO %s rc=%d ro=%d part=%s dev=%u:%u polls=%d uptime_s=%lld\n",
+                          rc ? "FAIL" : "ok", rc, ro, name, major(dev), minor(dev), polls, r73_uptime_s());
+     if (rc) {
+@@ -1214,6 +1227,7 @@
+  * inspect over adb; the deadman is never cancelled here) and ends the child. */
+ #define R73_STALL_S 30u
+ #define R73_STALL_LATE_S 90u /* R73z50: after "R73_RC composer start" init is mostly silent */
++#define R73_STALL_BOOT_S 600u /* Quest3: boot after init second stage can stay quiet while keystore/ADSP come up */
+ #define R73_STALL_CAP_S 510LL
+ #define R73_DEADMAN_PARAM "/sys/module/quest_handoff/parameters/deadman"
+ static int r73_deadman_write(unsigned secs)
+@@ -1367,7 +1381,7 @@
+     record_line(s, "R73_WDOG start kmsg_rc=%d stall_s=%u cap_s=%lld", kfd < 0 ? -errno : 0, R73_STALL_S, R73_STALL_CAP_S);
+     if (kfd < 0) _exit(0);
+     (void)lseek(kfd, 0, SEEK_END);
+-    static const char *const prog[] = { "init:", "R73_SEQ", "R73_RELOC", "R70_", "R61_", "apexd", "ueventd", "SystemServer", "SystemServiceManager", NULL };
++    static const char *const prog[] = { "init:", "R73_SEQ", "R73_XN", "R73_RELOC", "R70_", "R61_", "apexd", "ueventd", "SystemServer", "SystemServiceManager", NULL };
+     char rec[8192];
+     unsigned stall_s = R73_STALL_S;
+     int armed = 0, fails = 0, kicks = 0, dumps = 0;
+@@ -1385,6 +1399,10 @@
+                 next_pub = now_ms() + 2000;
+             }
+         }
++        if (armed && dumps < 2) {
++            long long idle_now = now_ms() - last_kick;
++            if (idle_now > (dumps == 0 ? 12000 : 24000)) r73_stall_dump(s, ++dumps, idle_now);
++        }
+         ssize_t r = read(kfd, rec, sizeof(rec) - 1);
+         if (r < 0 && errno == EAGAIN) {
+             if (armed && dumps < 2) {
+@@ -1404,7 +1422,11 @@
+             close(kfd);
+             r73_deadman_renew_loop(s); /* does not return */
+         }
+-        if (stall_s != R73_STALL_LATE_S && strstr(msg, "R73_RC composer start")) {
++        if (stall_s < R73_STALL_BOOT_S && strstr(msg, "init: init second stage started")) {
++            stall_s = R73_STALL_BOOT_S;
++            record_line(s, "R73_WDOG boot stage2 stall_s=%u rc=%d", stall_s, r73_deadman_write(stall_s));
++        }
++        if (stall_s < R73_STALL_LATE_S && strstr(msg, "R73_RC composer start")) {
+             stall_s = R73_STALL_LATE_S;
+             record_line(s, "R73_WDOG late stall_s=%u rc=%d", stall_s, r73_deadman_write(stall_s));
+         }
+@@ -1413,7 +1435,7 @@
+         if (!hit) continue;
+         {   static struct r73_seen wseen[16384];
+             if (r73_seen_bump(wseen, 16384, r73_line_key(msg)) > 1) continue; }
+-        if (!armed && !strstr(msg, "R73_SEQ")) continue;
++        if (!armed && !strstr(msg, "R73_SEQ") && !strstr(msg, "R73_XN")) continue;
+         long long now = now_ms();
+         if (r73_uptime_s() >= R73_STALL_CAP_S) { record_line(s, "R73_WDOG cap_reached kicks=%d", kicks); break; }
+         if (armed && now - last_kick < 2000) continue;
+@@ -1762,7 +1784,7 @@
+         n = read(kfd, rec, sizeof rec - 1);
+         if (n < 0) { if (errno != EAGAIN && errno != EPIPE && errno != EINTR) break; if (errno == EAGAIN) nap_ms(100); continue; }
+         rec[n] = 0;
+-        if (strstr(rec, "R70_ANDROID_BOOT_COMPLETED")) go = 1;
++        if (strstr(rec, "R70_ANDROID_BOOT_COMPLETED") || strstr(rec, "R73_WDOG boot_completed")) go = 1;
+     }
+     close(kfd);
+     if (!go) { record_line(s, "R73_WLAN no trigger"); _exit(0); }
+@@ -1865,6 +1887,8 @@
+     if (rcdir >= 0) close(rcdir);
+     (void)parent;
+     record_line(s, "R73_ACM_START pid=%ld", (long)getpid());
++    record_line(s, "R73_ACM_DISABLED leave UDC for Android");
++    _exit(0);
+     r73_crumb8(0x60, "C0 start");
+     int rc = acm_gadget_ready(s);
+     record_line(s, "R73_ACM_GADGET rc=%d", rc);
+@@ -5683,11 +5707,71 @@
+     unsigned xn = 0, xbad = 0;
+     /* R73k4: before any driver text is placed, keep every free page that does not execute out of
+      * use (stage 2 permissions left behind by stock's hyp_assign; the random early crash). */
++    {   if (access("/proc/sys/vm/min_free_kbytes", F_OK)) {
++            (void)mkdir("/proc", 0555);
++            (void)mount("proc", "/proc", "proc", 0, NULL);
++        }
++        if (kw >= 0) { char m[96]; int n = snprintf(m, sizeof m, "<4>R73_VM proc_ready=%d", access("/proc/sys/vm/min_free_kbytes", F_OK) == 0); (void)!write(kw, m, (size_t)n); }
++    }
++    {   int lf = open("/proc/sys/vm/lowmem_reserve_ratio", O_WRONLY | O_CLOEXEC);
++        int lr = -1;
++        if (lf >= 0) { lr = write(lf, "1024 1024 1024\n", 15) == 15 ? 0 : -errno; close(lf); }
++        if (kw >= 0) { char m[96]; int n = snprintf(m, sizeof m, "<4>R73_VM lowmem_reserve_ratio set_rc=%d", lr); (void)!write(kw, m, (size_t)n); }
++    }
++    {   int mf = open("/proc/sys/vm/min_free_kbytes", O_WRONLY | O_CLOEXEC);
++        int mr = -1;
++        if (mf >= 0) { mr = write(mf, "4096\n", 5) == 5 ? 0 : -errno; close(mf); }
++        if (kw >= 0) { char m[96]; int n = snprintf(m, sizeof m, "<4>R73_VM min_free_kbytes set_rc=%d", mr); (void)!write(kw, m, (size_t)n); }
++    }
++    {   int df = open("/proc/sys/vm/drop_caches", O_WRONLY | O_CLOEXEC);
++        int dr = -1;
++        if (df >= 0) { dr = write(df, "3\n", 2) == 2 ? 0 : -errno; close(df); }
++        if (kw >= 0) { char m[96]; int n = snprintf(m, sizeof m, "<4>R73_VM drop_caches rc=%d", dr); (void)!write(kw, m, (size_t)n); }
++    }
++    /* Quest3: disable UFS runtime clock scaling / auto-hibernate inside target.
++     * Probe-time config is lost across kexec; a later UIC pwr-mode change times out (-110). */
++    if (fork() == 0) {
++        int uf_i, uf_cs = -1, uf_cg = -1, uf_ah = -1, uf_pc = -1;
++        for (uf_i = 0; uf_i < 600; uf_i++) {
++            if (access("/sys/devices/platform/soc/1d84000.ufshc/clkscale_enable", F_OK) == 0)
++                break;
++            nap_ms(100);
++        }
++        if (uf_i < 600) {
++            int f;
++            f = open("/sys/devices/platform/soc/1d84000.ufshc/clkscale_enable", O_WRONLY | O_CLOEXEC);
++            if (f >= 0) { uf_cs = write(f, "0\n", 2) == 2 ? 0 : -errno; close(f); }
++            f = open("/sys/devices/platform/soc/1d84000.ufshc/clkgate_enable", O_WRONLY | O_CLOEXEC);
++            if (f >= 0) { uf_cg = write(f, "0\n", 2) == 2 ? 0 : -errno; close(f); }
++            f = open("/sys/devices/platform/soc/1d84000.ufshc/auto_hibern8", O_WRONLY | O_CLOEXEC);
++            if (f >= 0) { uf_ah = write(f, "0\n", 2) == 2 ? 0 : -errno; close(f); }
++            f = open("/sys/devices/platform/soc/1d84000.ufshc/power/control", O_WRONLY | O_CLOEXEC);
++            if (f >= 0) { uf_pc = write(f, "on\n", 3) == 3 ? 0 : -errno; close(f); }
++        }
++        if (kw >= 0) {
++            char uf_m[160];
++            int uf_n = snprintf(uf_m, sizeof uf_m, "<4>R73_UFST after wait i=%d clkscale=%d clkgate=%d hib=%d pwr=%d", uf_i, uf_cs, uf_cg, uf_ah, uf_pc);
++            (void)!write(kw, uf_m, (size_t)uf_n);
++        }
++        _exit(0);
++    }
+     {   int fd = open("/lib/modules/r73_xnscan.ko", O_RDONLY | O_CLOEXEC);
+         if (fd >= 0) {
+             long long x0 = now_ms(); int rc = syscall(__NR_finit_module, fd, "", 0) ? -errno : 0; close(fd);
+             if (kw >= 0) { char m[96]; int n = snprintf(m, sizeof m, "<4>R73_XN load rc=%d ms=%lld", rc, now_ms() - x0); (void)!write(kw, m, (size_t)n); }
+         } }
++    {   int df2, dr2, fd2;
++        long long x2; int rc2;
++        df2 = open("/proc/sys/vm/drop_caches", O_WRONLY | O_CLOEXEC);
++        dr2 = -1;
++        if (df2 >= 0) { dr2 = write(df2, "3\n", 2) == 2 ? 0 : -errno; close(df2); }
++        if (kw >= 0) { char m[96]; int n = snprintf(m, sizeof m, "<4>R73_VM drop_caches2 rc=%d", dr2); (void)!write(kw, m, (size_t)n); }
++        fd2 = open("/lib/modules/r73_xnscan2.ko", O_RDONLY | O_CLOEXEC);
++        if (fd2 >= 0) {
++            x2 = now_ms(); rc2 = syscall(__NR_finit_module, fd2, "", 0) ? -errno : 0; close(fd2);
++            if (kw >= 0) { char m[96]; int n = snprintf(m, sizeof m, "<4>R73_XN2 load rc=%d ms=%lld", rc2, now_ms() - x2); (void)!write(kw, m, (size_t)n); }
++        }
++    }
+     {   int fd = open("/lib/modules/r73_memwatch.ko", O_RDONLY | O_CLOEXEC);
+         if (fd >= 0) { (void)syscall(__NR_finit_module, fd, "", 0); close(fd); } }
+     for (char *name = strtok_r(list, "\n", &save); name; name = strtok_r(NULL, "\n", &save), ++idx) {
+@@ -5990,12 +6074,25 @@
+         for (;;) pause();
+     }
+     r73_seq_modules();
++    /* Quest3: cmdline msm_drm.r73_cp_ms=0 only reaches init's duplicate load (EEXIST);
++     * observer already loaded msm_drm with default 150. Set it in sysfs before /init. */
++    {   int cpc = r73_write_str("/sys/module/msm_drm/parameters/r73_cp_ms", "0");
++        r73_kmsg_line("<4>R73_SDE_TUNE r73_cp_ms rc=%d", cpc);
++    }
+     r73_printk_unlimit();
+     {   int sm = mount("sysfs", "/sys", "sysfs", MS_NOSUID | MS_NOEXEC | MS_NODEV, NULL) == 0;
+         r73_heap_diag();
+         r73_deferred_diag();
+         (void)r73_relocate_stage();
+         if (sm) (void)umount2("/sys", MNT_DETACH); }
++    /* Quest3: hand the UDC back to Android. H2Omeow keep the ACm gadget bound
++     * for logs, but then Android's g1 cannot bind and adbd waits forever for
++     * FUNCTIONFS_BIND. Unbind r73acm right before exec /init. */
++    {   int uf = open(ACM_GADGET "/UDC", O_WRONLY | O_CLOEXEC);
++        int urc = -1;
++        if (uf >= 0) { urc = write(uf, "\n", 1) == 1 ? 0 : -errno; close(uf); }
++        r73_kmsg_line("<4>R73_ACM_RELEASE before_init rc=%d", urc);
++    }
+     char *const init_argv[] = { (char *)"/init", NULL };
+     execve("/init", init_argv, envp);
+     int exec_rc = -errno;
