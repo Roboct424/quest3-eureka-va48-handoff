@@ -112,6 +112,10 @@ Gate4 Installer there, the in-app probe reports:
 `Root: OK /data/local/tmp/su`
 
 The app uses `/data/local/tmp/su` for the whole sequence (uid 0 via rootd).
+On the configured Quest 3, Cleanroot's root-on-boot setup brings the provider up
+again after each boot, and no manual ADB/timer step is needed during normal use.
+Gate4 Installer itself contains no root implementation and still requires that
+provider to be active.
 Note: Cleanroot su delivers the command but does not forward stdin; that is
 why payload copies go through a temp file + `su -c cp` instead of `cat` with
 piped stdin (streaming produced an empty file and the SHA check caught it).
@@ -168,9 +172,9 @@ Telemetry logs showed retrying uploads: `Curl error: [60] SSL peer certificate
 `Could not resolve host: graph.facebook.com`. Turning Wi-Fi off reduced
 loadavg from 11.9 to ~4.7-5.9 but telemetry still held ~100% (retry loop);
 turning it back on brought `ovr_crashuploader64` back to ~82-100%.
-On target there is no Cleanroot root (`rootd not running`), so the app/shell
-cannot stop the native `telemetry` init service: `setprop ctl.stop telemetry`
-is denied from adb shell.
+In the earlier candidate47 run there was no Cleanroot root on target (`rootd not
+running`); the app/shell could not stop the native `telemetry` init service:
+`setprop ctl.stop telemetry` was denied from adb shell.
 
 Next idea: a candidate47 initrd hook that, after `sys.boot_completed=1`,
 SIGSTOPs `telemetry` / `ovr_crashuploader64` (or clears the telemetry queue

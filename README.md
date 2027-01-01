@@ -75,7 +75,9 @@ The kernel image is unchanged, but the boot path and stability improved:
   embedded payload verification, copy to `/data/local/tmp/q3a`, `insmod`, plan/load,
   then launch. It reports progress and failures, saves/shares logs, and requires an
   existing root provider — it does not embed an exploit. The release APK is attached
-  to `v0.2.0`; the source is in [`installer/`](installer/).
+  to `v0.2.0`; the source is in [`installer/`](installer/). On the configured headset
+  Cleanroot re-establishes root automatically after each boot, so normal use needs no
+  manual ADB/timer step.
 - **Root authorization** moved into the separate
   [Cleanroot project](https://github.com/Roboct424/cleanroot) (`v0.9.1-cleanroot2-alpha`):
   a root-owned package allowlist and **Root apps** UI. Gate4 Installer, previously
