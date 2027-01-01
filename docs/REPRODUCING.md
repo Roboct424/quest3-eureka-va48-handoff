@@ -73,17 +73,21 @@ and lockup detectors are enabled in the config.
 The loader, `quest-el1` and `quest_el1_kexec.ko` are separate from the target kernel.
 The local loader base was
 [`H2Omeow/quest3s-el1-kexec`](https://github.com/H2Omeow/quest3s-el1-kexec) at
-`66ad5b6d2e8f8de964a4e17195fe476baa603aff`. Apply the two loader-side patches:
+`66ad5b6d2e8f8de964a4e17195fe476baa603aff`. Apply the loader-side patches:
 
 ```sh
 cd /path/to/quest3s-el1-kexec
 git apply --check /path/to/quest3-eureka-va48-handoff/patches/0004-eureka-observer.patch
 git apply /path/to/quest3-eureka-va48-handoff/patches/0004-eureka-observer.patch
 git apply /path/to/quest3-eureka-va48-handoff/patches/0005-eureka-xnscan-helpers.patch
+git apply /path/to/quest3-eureka-va48-handoff/patches/0006-eureka-observer-c47-c56.patch
 ```
 
-`0004` is the observer change for `eureka`. `0005` contains the local `r73_xnscan`
-changes and adds the `r73_xnscan2` helper source. Build the loader module against the
+`0004` brings the observer from the upstream baseline to the candidate46 state;
+`0006` is the incremental candidate47–56 stability work (telemetry throttling,
+finalizer-timeout property, emulated-storage mount helper). `0005` contains the local
+`r73_xnscan` changes and adds the `r73_xnscan2` helper source; it is unchanged for
+candidate56. Build the loader module against the
 **exact stock kernel** you intend to run on: its config, generated headers, toolchain and
 recovered `Module.symvers`, with the matching vermagic. The local build used the stock
 5.10.246 kernel's data and `scripts/build-module.sh`; follow the upstream loader
@@ -169,18 +173,22 @@ adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'
 adb shell 'logcat -b crash -d | wc -l'
 ```
 
-The recorded success had the custom kernel in `/proc/version`, `boot_completed=1`,
+The original attempt57 success had the custom kernel in `/proc/version`, `boot_completed=1`,
 `com.oculus.vrshell/com.oculus.vrshell.HomeActivity` focused, the display picture visible
 in the headset, USB ADB, Wi-Fi internet, an empty crash buffer and the expected Oculus
-services running. These are the checks from the final session; they are not a guarantee
-for a fresh attempt.
+services running. The later candidate56 check additionally saw emulated storage
+`MOUNTED` by ~67 s, vrshell stable and 0 fatal system-process crash records. These are the checks
+recorded for those sessions; they are not a guarantee for a fresh attempt.
 
 ## 6. What is intentionally absent
 
-- No `Image.el1` or `initrd.cpio.gz` binaries, no vendor firmware or stock images.
+- No `Image.el1` or `initrd.cpio.gz` in git and no vendor firmware or stock images.
+  The large payload members are only inside the debug APK attached to the release, with
+  hashes in [`../installer/payload.sha256`](../installer/payload.sha256).
 - No raw `/proc/kmsg` or dmesg logs; they contain device and network details.
 - No generated helper binaries, toolchain or build host.
-- No automatic installer and no claim that another unit/firmware will behave identically.
+- The Gate4 Installer app is not a one-click/universal installer: it still needs an
+  existing Cleanroot root provider and does not guarantee another unit or firmware.
 
 The source patches and the exact as-tested configs/lists are the reproducible part. See
 [EVIDENCE.md](EVIDENCE.md) for hashes of the artifacts that were actually booted.

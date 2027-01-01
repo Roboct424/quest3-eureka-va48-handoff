@@ -4,13 +4,20 @@ Research record of an independent **Linux 5.10.246-va48-H2O** port to Meta Quest
 (`eureka`), loaded in RAM through the Quest EL1 kexec handoff. The target booted the
 stock Android 14 / Horizon OS userspace to the headset UI.
 
-> **Status: research bring-up, not an installer or a supported product.**
-> The documented result is **one successful target session** on one Quest 3:
-> `attempt57`, `candidate46` initrd + plan v7. DroidDeck, SteamVR, Proton/FEX and
-> VRChat were not run as part of this result. Other headsets, firmware builds and
-> hardware revisions have not been tested.
+> **Status: research bring-up, not a supported product.**
+> The first verified target session was `attempt57` (`candidate46` initrd + plan v7).
+> On 2027-01-01 the on-device **Gate4 Installer 2.1** drove the handoff from the
+> headset itself, and `candidate56` fixed two boot-stability problems. DroidDeck,
+> SteamVR, Proton/FEX and VRChat were still not run. One Quest 3 and one stock build
+> were tested; other units, firmware builds and hardware revisions are untested.
 
 Russian overview: [docs/OVERVIEW.ru.md](docs/OVERVIEW.ru.md).
+
+**Download:** [Gate4Installer-2.1-debug.apk](https://github.com/Roboct424/quest3-eureka-va48-handoff/releases/download/v0.2.0/Gate4Installer-2.1-debug.apk)
+— debug-signed research build, 48,288,978 bytes, SHA-256
+`bd81f3051ce3963c6343dcf5be44b023d2a08d382cd89aacab89f5bd0ec2ce2d`.
+Details and caveats: [installer/README.md](installer/README.md) and
+[docs/UPDATE-2027-01-01.md](docs/UPDATE-2027-01-01.md).
 
 ## Result at a glance
 
@@ -23,7 +30,9 @@ Russian overview: [docs/OVERVIEW.ru.md](docs/OVERVIEW.ru.md).
 | Kernel layout | 4 KiB pages, 4-level page tables, `CONFIG_ARM64_VA_BITS=48` |
 | Injection | Cleanroot -> EL1 kexec-style handoff; target kernel, DTB, initrd and modules stay in RAM |
 | Normal reboot | Returns the stock `5.10.246-gd018cc32fc4f` kernel; no partition was written |
-| Verified target state | `sys.boot_completed=1`; `com.oculus.vrshell/.HomeActivity` focused; USB ADB and Wi-Fi with internet working; crash buffer empty; system/display/orchestrator services running |
+| On-device launcher | `Gate4 Installer` APK 2.1 (`com.gate4.installer`): preflight, SHA checks, copy, insmod, plan/load and exec from the headset UI, using root already granted by Cleanroot |
+| Verified target state (attempt57) | `sys.boot_completed=1`; `com.oculus.vrshell/.HomeActivity` focused; USB ADB and Wi-Fi with internet working; crash buffer empty; system/display/orchestrator services running |
+| Latest verified state (candidate56) | App-driven boot; emulated storage mounted by ~67 s; vrshell stable; `system_server` alive at 108 s; load average 2.67; 0 fatal system-process crash records; finalizer timeout 60000 ms |
 
 The UI **looks like stock Horizon OS because the userspace is stock**. The work replaced
 the kernel underneath it; it did not replace the launcher, Android framework or Oculus
@@ -58,6 +67,32 @@ Features compiled into the target kernel include:
 These are kernel capabilities. A dedicated userspace high-address stress test, NTSync
 exercise, DroidDeck/SteamVR and a PC VRChat launch have **not** been validated here.
 
+## Update 2027-01-01: from manual ADB to a headset app
+
+The kernel image is unchanged, but the boot path and stability improved:
+
+- **Gate4 Installer** now performs the same flow on device: preflight checks,
+  embedded payload verification, copy to `/data/local/tmp/q3a`, `insmod`, plan/load,
+  then launch. It reports progress and failures, saves/shares logs, and requires an
+  existing root provider — it does not embed an exploit. The release APK is attached
+  to `v0.2.0`; the source is in [`installer/`](installer/).
+- **Root authorization** moved into the separate
+  [Cleanroot project](https://github.com/Roboct424/cleanroot) (`v0.9.1-cleanroot2-alpha`):
+  a root-owned package allowlist and **Root apps** UI. Gate4 Installer, previously
+  refused as peer uid 10232, receives uid 0 after being enabled there. Cleanroot also
+  reports deterministic full capabilities (20/20 fresh capability checks).
+- **candidate47/49** throttled telemetry/uploader threads and raised Android's
+  finalizer watchdog timeout to 60000 ms in time for zygote, removing a
+  `system_server` soft-reboot caused by a stuck `MediaPlayer.finalize()`.
+- **candidate50–56** work around late emulated-storage mount: at boot completion the
+  observer starts a shell-context helper with zygote's environment and mounts
+  `emulated;0`. In the recorded boot this stopped the ~57-times vrshell restart loop;
+  storage was mounted by ~67 s and vrshell stayed stable.
+
+The full account, what was measured, and what remains open are in
+[docs/UPDATE-2027-01-01.md](docs/UPDATE-2027-01-01.md). The observer delta from
+candidate46 to candidate56 is `patches/0006-eureka-observer-c47-c56.patch`.
+
 ## Compatibility boundary
 
 This exact image is built for Quest 3 `eureka` with stock build `52433670048800520` and
@@ -80,13 +115,18 @@ stock kernel `5.10.246-gd018cc32fc4f`.
 | [patches/](patches/) | Source change series: base handoff, r73 port, final eureka module fixes, observer and xnscan helper changes |
 | [configs/](configs/) | Final kernel config, module load/option lists and the as-tested plan script |
 | [docs/FINDINGS.md](docs/FINDINGS.md) | Technical report: source stack, boot path, fixes, evidence and limits |
+| [docs/UPDATE-2027-01-01.md](docs/UPDATE-2027-01-01.md) | On-device installer, Cleanroot allowlist/capabilities, candidate47–56 boot-stability fixes |
+| [docs/RELEASE-v0.2.0.md](docs/RELEASE-v0.2.0.md) | Release notes and download identifiers for Gate4 Installer 2.1 |
 | [docs/REPRODUCING.md](docs/REPRODUCING.md) | How to reconstruct the build and what is intentionally not bundled |
 | [docs/EVIDENCE.md](docs/EVIDENCE.md) | Final identifiers, hashes and verification facts |
+| [installer/](installer/) | Gate4 Installer source, public build script, payload scripts/hashes and its README |
 | [tools/](tools/) | Reference initrd builder and helper notes |
 
-No binaries, vendor firmware, stock ramdisk contents, raw kernel logs or device dumps are
-published here. The final kernel image and initrd are identified by SHA-256 in
-[docs/EVIDENCE.md](docs/EVIDENCE.md); the patches and configs are the reusable part.
+The only binary distributed here is the debug APK attached to the GitHub Release; no
+vendor firmware, stock ramdisk contents, raw kernel logs or device dumps are published.
+The kernel image and initrd are identified by SHA-256 in
+[docs/EVIDENCE.md](docs/EVIDENCE.md); patches, configs and installer source are the
+reusable part.
 
 ## Quick reproduction outline
 
@@ -96,13 +136,14 @@ published here. The final kernel image and initrd are identified by SHA-256 in
 2. Build with the exact config in `configs/` using the Android clang r450784e toolchain,
    export `Image.el1` with the upstream loader's `scripts/prepare-image.py`, and build
    all target modules. Use the exact module list/options from `configs/`.
-3. For the loader, start from `H2Omeow/quest3s-el1-kexec` at
-   `66ad5b6d2e8f8de964a4e17195fe476baa603aff`, apply `patches/0004` and `patches/0005`,
+3. For the loader/observer used by candidate56, start from `H2Omeow/quest3s-el1-kexec` at
+   `66ad5b6d2e8f8de964a4e17195fe476baa603aff`, apply `patches/0004`, `0005` and `0006`,
    and build the loader module against the **exact stock kernel** (config, generated
    headers, `Module.symvers`, vermagic). The `quest-el1` user tool and loader `.ko` are
    not rebuilt or bundled here; follow the upstream loader documentation.
 4. Build helper modules, assemble the initrd and prepare the runtime DTB/plan as described
    in [docs/REPRODUCING.md](docs/REPRODUCING.md). These are device-specific steps.
+5. To rebuild the on-device launcher, see [`installer/README.md`](installer/README.md).
 
 Do not write `boot`, `vendor_boot`, `dtbo` or `vbmeta`, and do not flash the image.
 The documented path is RAM-only and returns to stock on reboot.

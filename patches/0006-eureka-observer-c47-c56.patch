@@ -1,0 +1,213 @@
+--- a/lab/r73/observer/android-init-r73-acm.c
++++ b/lab/r73/observer/android-init-r73-acm.c
+@@ -41,6 +41,7 @@
+ #include <sys/stat.h>
+ #include <sys/statfs.h>
+ #include <sys/statvfs.h>
++#include <sys/resource.h>
+ #include <sys/sysmacros.h>
+ #include <sys/types.h>
+ #include <sys/uio.h>
+@@ -1091,6 +1092,10 @@
+         /* R73z55: the USB shell moves itself into KernelSU's domain */
+         { "kernel", "kernel", "process", "setcurrent" },
+         { "kernel", "ksu", "process", "dyntransition" },
++        { "kernel", "shell", "process", "dyntransition" },
++        { "kernel", "shell", "process", "setcurrent" },
++        { "ksu", "shell", "process", "dyntransition" },
++        { "ksu", "ksu", "process", "setcurrent" },
+         /* R73z55: display_child reads the connector, backlight and fps nodes */
+         { "kernel", "sysfs_graphics", "dir", "search" },
+         { "kernel", "sysfs_graphics", "file", "read" },
+@@ -1113,6 +1118,24 @@
+         { "kernel", "system_server", "file", "open" },
+         { "kernel", "system_server", "file", "getattr" },
+         { "kernel", "system_server", "process", "ptrace" },
++        { "kernel", "telemetry", "dir", "search" },
++        { "kernel", "telemetry", "dir", "read" },
++        { "kernel", "telemetry", "dir", "open" },
++        { "kernel", "telemetry", "dir", "getattr" },
++        { "kernel", "telemetry", "file", "read" },
++        { "kernel", "telemetry", "file", "open" },
++        { "kernel", "telemetry", "file", "getattr" },
++        { "kernel", "telemetry", "process", "ptrace" },
++        { "kernel", "telemetry", "process", "setsched" },
++        { "kernel", "crashuploader", "dir", "search" },
++        { "kernel", "crashuploader", "dir", "read" },
++        { "kernel", "crashuploader", "dir", "open" },
++        { "kernel", "crashuploader", "dir", "getattr" },
++        { "kernel", "crashuploader", "file", "read" },
++        { "kernel", "crashuploader", "file", "open" },
++        { "kernel", "crashuploader", "file", "getattr" },
++        { "kernel", "crashuploader", "process", "ptrace" },
++        { "kernel", "crashuploader", "process", "setsched" },
+         /* R73z11: guard metadata walks /proc (hidepid) for vold and statvfs's
+          * /proc/<vold>/root/metadata/vold: read-only proc access to vold. */
+         /* patched guard identifies vold by /proc/<pid>/attr/current ("u:r:vold:s0") */
+@@ -1358,11 +1381,77 @@
+     if (d) closedir(d);
+     return up;
+ }
++
++/* R73 candidate47: after kexec Android's userspace re-runs its own boot.
++ * telemetry and ovr_crashuploader64 can each spend ~100% of a CPU for about
++ * ten minutes and starve system_server's finalizer watchdog.  Do not kill or
++ * stop them: lower their scheduling priority and pin them to CPU 0 so they
++ * finish in the background while the UI stays responsive.
++ * Called at sys.boot_completed and then once per minute. */
++static void r73_telem_throttle_pid(struct shared_state *s, pid_t pid, const char *kind, int verbose)
++{
++    char tdir[64];
++    snprintf(tdir, sizeof tdir, "/proc/%d/task", (int)pid);
++    DIR *td = opendir(tdir);
++    if (td) {
++        int nt = 0, nice_ok = 0, aff_ok = 0, nice_errno = 0, aff_errno = 0;
++        struct dirent *te;
++        while ((te = readdir(td)) != NULL) {
++            if (te->d_name[0] < '1' || te->d_name[0] > '9') continue;
++            pid_t tid = (pid_t)strtol(te->d_name, NULL, 10);
++            if (tid <= 0) continue;
++            errno = 0;
++            int nr = setpriority(PRIO_PROCESS, tid, 19);
++            int ne = errno;
++            cpu_set_t cs;
++            CPU_ZERO(&cs);
++            CPU_SET(0, &cs);
++            errno = 0;
++            int ar = sched_setaffinity(tid, sizeof cs, &cs);
++            int ae = errno;
++            ++nt;
++            if (!nr) ++nice_ok; else if (!nice_errno) nice_errno = ne;
++            if (!ar) ++aff_ok; else if (!aff_errno) aff_errno = ae;
++        }
++        closedir(td);
++        if (verbose) record_line(s, "R73_TELEM %s pid=%d threads=%d nice_ok=%d nice_errno=%d aff_ok=%d aff_errno=%d",
++                                 kind, (int)pid, nt, nice_ok, nice_errno, aff_ok, aff_errno);
++    } else if (verbose) {
++        record_line(s, "R73_TELEM %s pid=%d task_dir_errno=%d", kind, (int)pid, errno);
++    }
++}
++
++static int r73_telem_throttle(struct shared_state *s, int verbose)
++{
++    DIR *d = opendir("/proc");
++    if (!d) { if (verbose) record_line(s, "R73_TELEM proc_open_errno=%d", errno); return 0; }
++    int found = 0;
++    struct dirent *e;
++    while ((e = readdir(d)) != NULL) {
++        if (e->d_name[0] < '1' || e->d_name[0] > '9') continue;
++        char path[64], cl[160];
++        snprintf(path, sizeof path, "/proc/%.20s/cmdline", e->d_name);
++        if (r73_slurp(path, cl, sizeof cl) <= 0) continue;
++        const char *kind = NULL;
++        if (!strcmp(cl, "/system_ext/bin/telemetry")) kind = "telemetry";
++        else if (!strcmp(cl, "/product/bin/ovr_crashuploader64")) kind = "crashuploader";
++        else continue;
++        pid_t pid = (pid_t)strtol(e->d_name, NULL, 10);
++        if (pid <= 0) continue;
++        r73_telem_throttle_pid(s, pid, kind, verbose);
++        ++found;
++    }
++    closedir(d);
++    if (verbose) record_line(s, "R73_TELEM scan found=%d", found);
++    return found;
++}
++
+ static void r73_deadman_renew_loop(struct shared_state *s)
+ {
+     int last = -2; unsigned n = 0;
+     for (;;) {
+         nap_ms(60000);
++        (void)r73_telem_throttle(s, 0);
+         char b[32]; long v = -1;
+         if (r73_slurp(R73_DEADMAN_PARAM, b, sizeof b) > 0) v = strtol(b, NULL, 10);
+         int up = r73_system_server_up(), st = v < 0 ? -1 : v < 600 ? 2 : up;
+@@ -1372,6 +1461,7 @@
+         last = st;
+     }
+ }
++static int r73_sh_enter_ksu(void);
+ static void stall_child(struct shared_state *s, int control, int kfd_in, int rcdir)
+ {
+     if (control >= 0) close(control);
+@@ -1419,6 +1509,51 @@
+         if (strstr(msg, "sys.boot_completed=1")) {
+             int rc = r73_deadman_write(600);
+             record_line(s, "R73_WDOG boot_completed deadman=600 rc=%d kicks=%d", rc, kicks);
++            (void)r73_telem_throttle(s, 1);
++            {   static int r73_storage_mount_tried;
++                if (!r73_storage_mount_tried) {
++                    r73_storage_mount_tried = 1;
++                    pid_t sp = fork();
++                    if (sp == 0) {
++                        nap_ms(500);
++                        (void)r73_sh_enter_ksu();
++                        int ns = open("/proc/1/ns/mnt", O_RDONLY | O_CLOEXEC);
++                        if (ns >= 0) { (void)setns(ns, CLONE_NEWNS); close(ns); }
++                        static char eenv[16384]; char *ep[96]; int ne = 0;
++                        {   DIR *ed = opendir("/proc"); struct dirent *ee; ssize_t en = 0;
++                            while (ed && !en && (ee = readdir(ed)) != NULL) {
++                                if (ee->d_name[0] < '1' || ee->d_name[0] > '9') continue;
++                                char pp[64], cc[64];
++                                snprintf(pp, sizeof pp, "/proc/%.20s/cmdline", ee->d_name);
++                                if (r73_slurp(pp, cc, sizeof cc) <= 0 || strncmp(cc, "zygote64", 8)) continue;
++                                snprintf(pp, sizeof pp, "/proc/%.20s/environ", ee->d_name);
++                                int fd = open(pp, O_RDONLY | O_CLOEXEC);
++                                if (fd >= 0) { ssize_t r; while (en < (ssize_t)sizeof eenv - 1 && (r = read(fd, eenv + en, sizeof eenv - 1 - (size_t)en)) > 0) en += r; close(fd); }
++                            }
++                            if (ed) closedir(ed);
++                            eenv[en] = 0;
++                            for (char *q = eenv; q < eenv + en && ne < 80; q += strlen(q) + 1)
++                                if (strchr(q, '=') && strncmp(q, "PATH=", 5) && strncmp(q, "ANDROID_SOCKET_", 15) && strncmp(q, "HOME=", 5) && strncmp(q, "TERM=", 5)) ep[ne++] = q;
++                            ep[ne++] = "PATH=/product/bin:/apex/com.android.runtime/bin:/apex/com.android.art/bin:/system_ext/bin:/system/bin:/system/xbin:/odm/bin:/vendor/bin:/vendor/xbin";
++                            ep[ne++] = "HOME=/data/local/tmp"; ep[ne++] = "TERM=dumb"; ep[ne] = NULL;
++                        }
++                        (void)setgid(2000);
++                        (void)setuid(2000);
++                        {   int afd = open("/proc/self/attr/current", O_RDWR | O_CLOEXEC);
++                            static const char shctx[] = "u:r:shell:s0";
++                            if (afd >= 0) { (void)!pwrite(afd, shctx, sizeof shctx, 0); close(afd); }
++                        }
++                        char *const sa[] = { "sh", "-c",
++                            "input keyevent 224; i=0; while [ $i -lt 80 ]; do sm mount 'emulated;0' >/dev/null 2>&1; if sm list-volumes 2>/dev/null | grep -q 'emulated;0 mounted'; then echo R73_STORAGE mounted i=$i >> /dev/kmsg; exit 0; fi; i=$((i+1)); sleep 1; done; echo R73_STORAGE failed >> /dev/kmsg",
++                            NULL };
++                        execve("/system/bin/sh", sa, ep);
++                        record_line(s, "R73_STORAGE exec fail errno=%d", errno);
++                        _exit(127);
++                    }
++                    if (sp < 0) record_line(s, "R73_STORAGE fork rc=%d", -errno);
++                    else record_line(s, "R73_STORAGE child=%d", (int)sp);
++                }
++            }
+             close(kfd);
+             r73_deadman_renew_loop(s); /* does not return */
+         }
+@@ -1426,6 +1561,28 @@
+             stall_s = R73_STALL_BOOT_S;
+             record_line(s, "R73_WDOG boot stage2 stall_s=%u rc=%d", stall_s, r73_deadman_write(stall_s));
+         }
++        {   static int r73_finto_tried;
++            if (!r73_finto_tried && strstr(msg, "init: init second stage started")) {
++                r73_finto_tried = 1;
++                pid_t fp = fork();
++                if (fp == 0) {
++                    nap_ms(2000);
++                    int sc = r73_sh_enter_ksu();
++                    int ns = open("/proc/1/ns/mnt", O_RDONLY | O_CLOEXEC);
++                    int nr = ns < 0 ? -errno : setns(ns, CLONE_NEWNS);
++                    if (ns >= 0) close(ns);
++                    char *const fa[] = { "sh", "-c",
++                        "if [ -x /data/local/tmp/q3a/property_set_ctx ]; then /data/local/tmp/q3a/property_set_ctx dalvik.vm.finalizer-timeout-ms 60000; else setprop dalvik.vm.finalizer-timeout-ms 60000; fi; rc=$?; v=$(getprop dalvik.vm.finalizer-timeout-ms); echo R73_FINTO rc=$rc val=$v >> /dev/kmsg; echo R73_FINTO rc=$rc val=$v > /data/local/tmp/r73-finto.txt",
++                        NULL };
++                    char *const fe[] = { "PATH=/system/bin:/system/xbin:/vendor/bin", "ANDROID_ROOT=/system", "ANDROID_DATA=/data", NULL };
++                    execve("/system/bin/sh", fa, fe);
++                    record_line(s, "R73_FINTO exec fail setcon_rc=%d ns_rc=%d errno=%d", sc, nr, errno);
++                    _exit(127);
++                }
++                if (fp < 0) record_line(s, "R73_FINTO fork rc=%d", -errno);
++                else record_line(s, "R73_FINTO child=%d", (int)fp);
++            }
++        }
+         if (stall_s < R73_STALL_LATE_S && strstr(msg, "R73_RC composer start")) {
+             stall_s = R73_STALL_LATE_S;
+             record_line(s, "R73_WDOG late stall_s=%u rc=%d", stall_s, r73_deadman_write(stall_s));

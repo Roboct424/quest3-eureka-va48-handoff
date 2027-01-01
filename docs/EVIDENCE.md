@@ -1,10 +1,50 @@
 # Evidence and artifact identity
 
-These are the identifiers recorded for the successful target session (`attempt57`)
-from the local working notes. They identify what was tested; they are not a claim that a
-new build will produce the same bytes. No raw logs are redistributed.
+These are identifiers recorded for the successful baseline target session (`attempt57`,
+`candidate46`) and the 2027-01-01 update (`candidate56`, Gate4 Installer 2.1) from the
+local working notes. They identify what was tested; they are not a claim that a new
+build will produce the same bytes. No raw logs are redistributed.
 
-## 1. Booted software
+## 0. 2027-01-01: on-device Gate4 Installer 2.1 / candidate56
+
+| Artifact | Size (bytes) | SHA-256 |
+|---|---:|---|
+| `Gate4Installer-2.1-debug.apk` (release asset) | 48,288,978 | `bd81f3051ce3963c6343dcf5be44b023d2a08d382cd89aacab89f5bd0ec2ce2d` |
+| `android-candidate-56.cpio.gz` | 30,775,995 | `856f4bbdc7242a45c579ace259cb0c361998a138c2926ebc43367ceceaa16bd0` |
+| observer source for candidate56, `r49-init` | 335,755 / 931,088 | source `d68cc4c52c2cb8e1bf958bf7ce633faeda0fe563e9e9ba15c080e3cd3083e8b3`; binary `00aa85b59548ac4f9cc3fdd6e1410ae2b6dae11b86f91512a8c9d3ce990dfc13` |
+| incremental observer patch `0006` | 11,467 | `8d320a840e6681a3f7fa0233b8a81ed5c6d164249dba7de0af7ec2b1239d0556` |
+
+The APK is package `com.gate4.installer`, versionCode 12, versionName 2.1,
+minSdk 29 / targetSdk 34, debug-signed (v3). It embeds 11 payload files whose
+hashes are in `installer/payload.sha256`; the embedded `Image.el1` is still
+the original kernel image `895c00af…`. The candidate56 initrd is 30,775,995 bytes;
+its module list, module options and all listed helper module hashes are the same as
+candidate46. Only `r49-init` changed.
+
+Selected verification from the 2027-01-01 runs (full logs not published):
+
+| Check | Candidate49 (APK 1.4) | Candidate56 (APK 2.1) |
+|---|---|---|
+| boot ID at check | `a3d8f7ad-71ea-4389-8d58-f4009df4dec3` | `a321d84f-1108-4482-bedf-5538c12ec1f2` |
+| `system_server` | PID 1495 at uptime ~354 s | PID 1492 at uptime ~108 s |
+| fatal system-process crash records | 0 for system_server | 0 |
+| `dalvik.vm.finalizer-timeout-ms` | 60000 | 60000 |
+| load average at check | 2.28 | 2.67 |
+| emulated storage | not recorded as fixed here | MOUNTED by ~65–67 s |
+| vrshell | not yet fixed | PID 3081 stable after mount |
+
+The first app-driven candidate46 E2E run had boot ID
+`0d6b564e-b834-4c02-a66e-b8cd61529f41`, uptime ~73 s at check, and 2 SIGABRT
+tombstones from `/vendor/bin/toolbox` modprobe (not from the installer or the
+UI processes); this was a residual boot-time issue to watch, not a clean zero-crash
+boot. Candidate49/56 checks above are the later stability evidence.
+
+The candidate49 APK 1.4 SHA-256 was
+`4a97e5c57c664c82e85a0c0542df9cc29f6917d70ebb6cbd2fb80c496835f790` (not attached here).
+The 2.1 APK also reports an embedded candidate56 initrd; two visible UI strings still
+say `candidate46` (cosmetic only).
+
+## 1. Original baseline booted software (attempt57, candidate46)
 
 | Artifact | Size (bytes) | SHA-256 |
 |---|---:|---|
@@ -89,7 +129,7 @@ published.
 | Local r73 port | `d0981631a` |
 | Final `eureka` module fixes | working-tree diff captured as `patches/0003` |
 | Loader base | `H2Omeow/quest3s-el1-kexec` commit `66ad5b6d2e8f8de964a4e17195fe476baa603aff` |
-| Loader-side observer/helper changes | `patches/0004`, `patches/0005` |
+| Loader-side observer/helper changes | `patches/0004`, `patches/0005`; observer update to candidate56 in `patches/0006` |
 | Upstream source tarball observed | SHA-256 `6df37f62e3cdf94e6c52eaae51d9e4279e0e41807b5b24c54dce2bcd048ad2d2`; extracted tree hash equals `38f12c…` |
 
 Patch SHA-256 values:
@@ -101,15 +141,19 @@ Patch SHA-256 values:
 | `0003-eureka-final-module-fixes.patch` | `05cb3e9a294bde25985bae828b767e2fb3de0fd28a674caad1e3d7d1d0fb61b7` |
 | `0004-eureka-observer.patch` | `12df7816ce3394fb83b3d0a8e502435cd461535c0b4b96f18d370ae88af0dd4d` |
 | `0005-eureka-xnscan-helpers.patch` | `82dd4d93aff2c729341b4852d12c578225e3c54678eccd036f8e63fe940e73d9` |
+| `0006-eureka-observer-c47-c56.patch` | `8d320a840e6681a3f7fa0233b8a81ed5c6d164249dba7de0af7ec2b1239d0556` |
 
-The observer source hash from the final working copy is
+The observer source hash from the candidate46 baseline is
 `b5e054cbc0329a18eee496e8b40413b02471ca6b1a71ed9698149bf98fe33af7`; the compiled
 `r49-init` entry in candidate46 is 930,336 bytes, SHA-256
 `345bcbe3d6c5083bcaf60ae179757e10200506ac82c069a564e54a1b4d800c18`.
+The candidate56 observer source is `d68cc4c5…` and its `r49-init` is `00aa85b5…`
+(sizes and full hashes in section 0); `0006` applies after `0004` to reach it.
 
 The public patch series was checked against a fresh copy of the base tree: all kernel
 patches apply in order and the resulting files equal the local as-tested files for the
-touched paths. Loader patches apply to the loader base; the resulting observer equals
-the as-tested source.
+touched paths. Loader patches apply to the loader base; `0004` then `0006` produce the
+candidate56 observer equal to the as-tested source. `0005` was verified separately
+against the same loader base and is unchanged by the candidate56 update.
 
 See `evidence/SHA256SUMS` for checksums of the files distributed in this repository.

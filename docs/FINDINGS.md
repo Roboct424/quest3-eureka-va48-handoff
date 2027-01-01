@@ -3,6 +3,13 @@
 This document records what was built and verified for Quest 3 `eureka`, and separates
 the observed successful boot from features that are only compiled in.
 
+> **Later update (2027-01-01).** This document is the original `attempt57` /
+> `candidate46` baseline and remains the account of the kernel-side bring-up. The
+> on-device Gate4 Installer, Cleanroot allowlist/capability work and candidate47–56
+> boot-stability changes are in [UPDATE-2027-01-01.md](UPDATE-2027-01-01.md). Where
+> this document says "one successful session" or "not yet tested", read those as the
+> state at that baseline; the update states what changed.
+
 ## 1. Baseline and target
 
 | Item | Value |
@@ -171,7 +178,7 @@ placed. The final initrd's `r73_xnscan.ko` and `r73_xnscan2.ko` match the artifa
 built from these sources. The exact in-kernel algorithm and caveats are documented in
 the source headers from upstream.
 
-## 5. What was observed on the successful target session
+## 5. What was observed on the original successful target session
 
 The final report records the following on the running target (`attempt57`):
 
@@ -197,10 +204,11 @@ screenshot. Raw kmsg and device-specific dumps are not published.
 
 ## 6. Limits and open questions
 
-- **One successful target session on one headset.** Repeated fresh custom-kernel boots,
-  long-run stability and success rate were not established. Upstream r73 documentation
-  notes that not every 3S boot succeeds; do not assume reliability on Quest 3 from one
-  success.
+- **At the original baseline, one successful target session on one headset.** Later
+  app-driven candidate49/56 sessions are in the update, but a long-run stability
+  study and repeat rate still were not established. Upstream r73 documentation notes
+  that not every 3S boot succeeds; do not assume reliability on Quest 3 from these
+  sessions.
 - **DroidDeck / SteamVR / Proton / VRChat were not part of the final result.** CPU VA48
   and NTSync are built in, and GPU VA48 was enabled in the target log, but a dedicated
   high-user-address test, NTSync exercise, container run and PC VRChat launch remain to
