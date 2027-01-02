@@ -24,12 +24,14 @@ Russian overview: [docs/OVERVIEW.ru.md](docs/OVERVIEW.ru.md).
 Details: [installer/README.md](installer/README.md), [docs/RELEASE-v0.3.0.md](docs/RELEASE-v0.3.0.md) and
 [docs/UPDATE-2027-01-01.md](docs/UPDATE-2027-01-01.md).
 
-**Latest experimental preview:** [Gate4Installer-2.3-release.apk](https://github.com/Roboct424/quest3-eureka-va48-handoff/releases/download/v0.4.0/Gate4Installer-2.3-release.apk)
-— 48,288,777 bytes, SHA-256
-`f44362900c7d7f29819ac3aa7ef2bc0a64381204dd7c794810e2ba05dde9b8e2`, versionCode 14,
-versionName 2.3, same release certificate. It embeds the experimental earlystorage
-initrd (`c8e4d7d3...`) and is **not** part of the 10/10 P1 validation. See
-[docs/RELEASE-v0.4.0.md](docs/RELEASE-v0.4.0.md). The validated installer remains 2.2.
+**Latest experimental preview:** [Gate4Installer-2.4-release.apk](https://github.com/Roboct424/quest3-eureka-va48-handoff/releases/download/v0.4.1/Gate4Installer-2.4-release.apk)
+— 48,292,874 bytes, SHA-256
+`1c3e3f94557a44e29abbc1b9d9f385d257cd495e6a43c2ca65e559038d9dc5ce`, versionCode 15,
+versionName 2.4, same release certificate. It fixes the screen-Awake kexec failure:
+the app no longer keeps the screen on and enforces `mWakefulness=Asleep` before
+launch. It still embeds the experimental earlystorage initrd (`c8e4d7d3...`) and is
+**not** part of the 10/10 P1 validation. See
+[docs/RELEASE-v0.4.1.md](docs/RELEASE-v0.4.1.md). The validated installer remains 2.2.
 
 ## Result at a glance
 
@@ -43,7 +45,7 @@ initrd (`c8e4d7d3...`) and is **not** part of the 10/10 P1 validation. See
 | Injection | Cleanroot -> EL1 kexec-style handoff; target kernel, DTB, initrd and modules stay in RAM |
 | Normal reboot | Returns the stock `5.10.246-gd018cc32fc4f` kernel; no partition was written |
 | On-device launcher | `Gate4 Installer` APK 2.2 (`com.gate4.installer`): preflight, SHA checks, copy, insmod, plan/load and exec from the headset UI, using root already granted by Cleanroot |
-| Latest preview APK | 2.3 (`versionCode 14`) embeds the experimental earlystorage initrd; not part of the 10/10 validation |
+| Latest preview APK | 2.4 (`versionCode 15`) embeds the experimental earlystorage initrd and enforces the screen-Asleep precondition before kexec; not part of the 10/10 validation |
 | Verified target state (attempt57) | `sys.boot_completed=1`; `com.oculus.vrshell/.HomeActivity` focused; USB ADB and Wi-Fi with internet working; crash buffer empty; system/display/orchestrator services running |
 | Final verified state (2.2 / P1) | 10/10 boots with screen-Asleep precondition and finalizer timeout 600000: `boot_completed` in ~75-80 s, storage MOUNTED, ~301 s uptime, `fatal_system=0`, `crash_signals=0`, stable vrshell PID. Post-cleanup 2/2 PASS (one run had a single unidentified `crash_signals=1`). One early vrshell `EXIT_SELF` also occurs on stock baseline. |
 | P2 progress (2027-01-02) | VA48 smoke probe PASS; NTSync semaphore/wake test PASS; Droidspaces Alpine and Arch KDE containers RUNNING; Anland daemon/KWin/Plasma start, but no Anland window yet (target has no usable `su`; non-root blocked by SELinux) |
@@ -128,9 +130,12 @@ in [docs/RELEASE-v0.3.0.md](docs/RELEASE-v0.3.0.md).
 - **Anland output is still blocked:** in root mode Anland cannot run `su` (target
   has no active root provider there and `/data/local/tmp` is not in `PATH`);
   non-root mode is denied by SELinux `getattr` on the Droidspaces/Net socket.
-- **Release preview:** Gate4 Installer 2.3 embeds the experimental earlystorage
-  initrd (`c8e4d7d3...`, versionCode 14). The 10/10 validation remains on 2.2's
-  `ee8039...` initrd. The preview is a testing artifact, not a new validated default.
+- **Release preview:** Gate4 Installer 2.4 (`versionCode 15`) embeds the experimental
+  earlystorage initrd (`c8e4d7d3...`) and fixes the screen-Awake kexec failure from
+  2.3 by removing `FLAG_KEEP_SCREEN_ON` and enforcing `mWakefulness=Asleep` before
+  launch. In the recorded post-fix run the target reached `boot_completed=1` and was
+  still up at uptime 195 s. This is one boot, not a new 10/10 matrix; the 10/10
+  validation remains on 2.2's `ee8039...` initrd.
 - **Housekeeping pending:** restore validated `ee8039...` initrd into `/data/local/tmp/q3a`
   after tests, and replace the bootstrap script at `/data/local/tmp/ntsync_test` with
   the real NTSync ELF.
@@ -162,6 +167,7 @@ stock kernel `5.10.246-gd018cc32fc4f`.
 | [docs/UPDATE-2027-01-01.md](docs/UPDATE-2027-01-01.md) | On-device installer, Cleanroot allowlist/capabilities, candidate47–56 boot-stability fixes |
 | [docs/RELEASE-v0.3.0.md](docs/RELEASE-v0.3.0.md) | Release notes and download identifiers for Gate4 Installer 2.2 / v0.3.0 |
 | [docs/RELEASE-v0.4.0.md](docs/RELEASE-v0.4.0.md) | Pre-release notes for Gate4 Installer 2.3 / earlystorage and the P2 research bundle |
+| [docs/RELEASE-v0.4.1.md](docs/RELEASE-v0.4.1.md) | Pre-release notes for Gate4 Installer 2.4 and the screen-Asleep kexec fix |
 | [docs/RELEASE-v0.2.0.md](docs/RELEASE-v0.2.0.md) | Historical release notes for the first installer release (2.1) |
 | [docs/P2-PROGRESS-2027-01-02.md](docs/P2-PROGRESS-2027-01-02.md) | VA48, NTSync, Droidspaces, Arch KDE and Anland test results and blockers |
 | [docs/REPRODUCING.md](docs/REPRODUCING.md) | How to reconstruct the build and what is intentionally not bundled |

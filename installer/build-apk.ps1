@@ -65,7 +65,7 @@ $base = Join-Path $build 'base.apk'
 $aligned = Join-Path $build 'aligned.apk'
 if (Test-Path $base) { Remove-Item $base -Force }
 Write-Host 'aapt2 link...'
-& $aapt2 link -o $base --manifest $manifest -I $androidJar -A $assets --min-sdk-version 29 --target-sdk-version 34 --version-code 14 --version-name 2.3
+& $aapt2 link -o $base --manifest $manifest -I $androidJar -A $assets --min-sdk-version 29 --target-sdk-version 34 --version-code 15 --version-name 2.4
 if ($LASTEXITCODE -ne 0) { throw "aapt2 link failed ($LASTEXITCODE)" }
 Write-Host 'add classes.dex...'
 & $jar uf $base -C $dexDir classes.dex
@@ -77,7 +77,7 @@ if ($LASTEXITCODE -ne 0) { throw "zipalign failed ($LASTEXITCODE)" }
 $dist = Join-Path $root 'dist'
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
 $suffix = if ($Release) { 'release' } else { 'debug' }
-$out = Join-Path $dist "Gate4Installer-2.3-$suffix.apk"
+$out = Join-Path $dist "Gate4Installer-2.4-$suffix.apk"
 if (Test-Path $out) { Remove-Item $out -Force }
 
 if ($Release) {

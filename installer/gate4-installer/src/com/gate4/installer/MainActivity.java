@@ -63,7 +63,7 @@ import java.util.zip.ZipFile;
 public class MainActivity extends Activity {
     private static final String TAG = "Gate4Installer";
     private static final String PAYLOAD_LABEL = "earlystorage";
-    private static final String VERSION = "2.3 (2027-01-02; " + PAYLOAD_LABEL + " / plan v7)";
+    private static final String VERSION = "2.4 (2027-01-02; " + PAYLOAD_LABEL + " / plan v7)";
     private static final String DEST = "/data/local/tmp/q3a";
     private static final String PREFS = "gate4_installer";
 
@@ -245,7 +245,6 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         Log.i(TAG, "onCreate " + VERSION);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         logFile = new File(getFilesDir(), "gate4-installer.log");
         loadOldLog();
@@ -680,6 +679,46 @@ public class MainActivity extends Activity {
         });
     }
 
+    private String readWakefulness() {
+        RootShell.Result w = RootShell.run("dumpsys power | grep mWakefulness=", 15000);
+        String out = w.output;
+        int i = out.indexOf("mWakefulness=");
+        if (i < 0) return "unknown";
+        int j = i + "mWakefulness=".length();
+        int k = j;
+        while (k < out.length() && Character.isLetter(out.charAt(k))) k++;
+        return out.substring(j, k);
+    }
+
+    private boolean ensureScreenAsleepForKexec() {
+        String w = readWakefulness();
+        appendLog("wakefulness before handoff: " + w);
+        if ("Asleep".equals(w)) {
+            appendLog("sleep precondition OK");
+            return true;
+        }
+        RootShell.Result pk = RootShell.run("/system/bin/input keyevent 26", 10000);
+        appendLog("POWER key rc=" + pk.code + " " + tail(pk.output, 120));
+        long t0 = System.currentTimeMillis();
+        long deadline = t0 + 20000L;
+        String last = w;
+        while (System.currentTimeMillis() < deadline) {
+            try {
+                Thread.sleep(500);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+            last = readWakefulness();
+            if ("Asleep".equals(last)) {
+                appendLog("sleep precondition OK, wakefulness=" + last + " after " + (System.currentTimeMillis() - t0) + " ms");
+                return true;
+            }
+        }
+        appendLog("sleep precondition FAILED, wakefulness=" + last);
+        return false;
+    }
+
     private void installBlocking() {
         try {
             if (!RootShell.hasRoot()) RootShell.discover();
@@ -785,6 +824,14 @@ public class MainActivity extends Activity {
             appendLogBlock("quest-el1 status", st.output);
             if (!st.ok() || !st.output.contains("loaded=1")) {
                 failInstall("Kexec-образ не загружен", "quest-el1 status не показал loaded=1. Загрузка отменена — устройство НЕ переключено.", st.output);
+                return;
+            }
+
+            if (!ensureScreenAsleepForKexec()) {
+                failInstall("Экран не переведён в Asleep",
+                        "Kexec отменён: перед handoff требуется mWakefulness=Asleep.\n" +
+                                "Экран не заснул за 20 секунд после POWER. Проверьте, что экран не удерживается датчиком/приложением, и повторите.",
+                        "");
                 return;
             }
 

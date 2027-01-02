@@ -1,0 +1,18 @@
+P2/APK fix: kexec with Awake screen fails; APK 2.3 kept screen on and had no sleep precondition.
+Evidence 2027-01-02:
+- Gate4 installer log 18:25:52: root OK /data/local/tmp/su; payload 11/11; insmod rc0; plan/load rc0; loaded=1; go3 rc0 GATE4_LAUNCHED (initrd earlystorage 30776883).
+- 18:28:22 app started on stock gd018cc; target did not come up. Tombs 18:25:53 trackingservice/mrsystemservice SIGABRT due boltlib DSP SSR (expected after stopping ADSP/CDSP).
+- Code audit: onCreate had FLAG_KEEP_SCREEN_ON; installBlocking had no mWakefulness=Asleep check.
+- Manual validated flow always did sleep precondition (dumpsys power; input keyevent 26; wait Asleep) before go3.
+Fix APK 2.4 versionCode 15:
+- removed FLAG_KEEP_SCREEN_ON.
+- added readWakefulness() + ensureScreenAsleepForKexec() after loaded=1, before go3.
+  * reads dumpsys power | grep mWakefulness=
+  * if not Asleep: /system/bin/input keyevent 26
+  * polls every 500ms up to 20s; if not Asleep -> failInstall and kexec not started.
+  * logs wakefulness before handoff / sleep precondition OK / POWER key rc.
+- APK: dist/Gate4Installer-2.4-release.apk 48292874 bytes sha256 1c3e3f94557a44e29abbc1b9d9f385d257cd495e6a43c2ca65e559038d9dc5ce; signed v2+v3 cert 7e9839cd...; installed versionName 2.4 versionCode 15.
+UI test (adb uiautomator + keyboard focus):
+- woke screen (Awake), ran Check (root OK), invoked Install Target via dialog (svc power stayon true only during dialog navigation; set false right after confirm).
+- APK 2.4 did handoff; target came up: /proc/version 5.10.246-va48-H2O (builder@quest3-build), boot_completed=1.
+- After +120s on target: uptime 195.12s, boot_completed=1 (stayed up; previous APK 2.3 failed ~1min).

@@ -1,5 +1,8 @@
 # Gate4 Installer 2.3 — earlystorage preview + P2 research update
 
+> Superseded by [Gate4 Installer 2.4 / v0.4.1](RELEASE-v0.4.1.md), which fixes
+> the screen-Awake kexec failure in this 2.3 preview.
+
 Release date: 2027-01-02. This is a **research pre-release**. The validated
 installer remains Gate4 Installer 2.2 in `v0.3.0`; 2.3 is attached for testing
 the early-storage initrd and for the P2 research bundle.
