@@ -62,7 +62,8 @@ import java.util.zip.ZipFile;
  */
 public class MainActivity extends Activity {
     private static final String TAG = "Gate4Installer";
-    private static final String VERSION = "2.1 (2027-01-01; candidate56 / plan v7)";
+    private static final String PAYLOAD_LABEL = "candidate56";
+    private static final String VERSION = "2.2 (2027-01-01; " + PAYLOAD_LABEL + " / plan v7)";
     private static final String DEST = "/data/local/tmp/q3a";
     private static final String PREFS = "gate4_installer";
 
@@ -80,17 +81,17 @@ public class MainActivity extends Activity {
             "write_uh8"
     };
     private static final long[] SIZES = new long[]{
-            34945536L, 30775995L, 697994L, 851848L, 2674424L,
-            4197L, 3101L, 1092L, 360L, 710680L, 706360L
+            34945536L, 30776470L, 697994L, 851848L, 2674424L,
+            4197L, 3158L, 1092L, 360L, 710680L, 706360L
     };
     private static final String[] SHA256 = new String[]{
-            "895c00af1f52c56b825d2c0e59f72026e0693e480dab44193d4397a9164521d4",
-            "856f4bbdc7242a45c579ace259cb0c361998a138c2926ebc43367ceceaa16bd0",
+            "01577c07426ba9273c353810694f8a27066375d40545ec0db667a7f5edb31fa6",
+            "ee8039f81612718759b42ad6fffdce1a4580736d3063254fac647ddb534532dd",
             "ff68c91541d26a8973a97237b65d517e5772b3a701d0de58560bc6e52bdd117f",
             "53f183bc609abc7087711e5a8fe9b9d46d031dfb44439c46b90ae25e355b0392",
-            "64136cef428175ce3ca2c814c140e4da07b1e1b962d5c12e178b055b0e7959d5",
+            "4ad40b61b9972b82827326ee5a5198e342d55be9a7d215b1fc88bd40cc25776e",
             "06fbca6eb641fa8df240845cf3ea53b9aef0d5414e1b45cab5be08654e5852ae",
-            "71034ff0c787380f08f6ad5b183b2a45fbb77e78a03a3018eadb5abec7040b00",
+            "1bc5855159f0c5cc56e6ca817c9154a296df82d11c8fd8eb724d336043b48c2d",
             "765150f15fad1f3b94127e649a4e10509e408b9afcf42574947c039340a6b1ad",
             "e0b8bed8d76e839b7160205ab111ff8a930cad1b148af2fdf6cbf91fd9b7bd13",
             "30a0f6164251adeb141e7f36cf9dd8efbffa1250603f586663a91ecec065efbd",
@@ -99,7 +100,7 @@ public class MainActivity extends Activity {
     private static final boolean[] EXECUTABLE = new boolean[]{
             false, false, false, true, false, true, true, true, true, true, true
     };
-    private static final long PAYLOAD_TOTAL = 71371587L;
+    private static final long PAYLOAD_TOTAL = 71372119L;
 
     private static final String INSMOD_CMD =
             "insmod " + DEST + "/quest_el1_kexec.ko allow_tee=1 stop_remoteprocs=pas " +
@@ -309,7 +310,7 @@ public class MainActivity extends Activity {
         ll.addView(title);
 
         TextView subtitle = new TextView(this);
-        subtitle.setText("payload candidate46 • plan v7 • /data/local/tmp/q3a");
+        subtitle.setText("Gate4 Installer " + VERSION + " • /data/local/tmp/q3a");
         subtitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         subtitle.setTextColor(Color.rgb(90, 100, 110));
         subtitle.setPadding(0, dp(this, 2), 0, dp(this, 10));
@@ -651,7 +652,7 @@ public class MainActivity extends Activity {
                         }
                         new AlertDialog.Builder(MainActivity.this)
                                 .setTitle("Запустить target Android?")
-                                .setMessage("Будут перезаписаны файлы в /data/local/tmp/q3a (Image, initrd candidate46, DTB, скрипты), затем insmod + plan/load + kexec.\n\n" +
+                                .setMessage("Будут перезаписаны файлы в /data/local/tmp/q3a (Image, initrd " + PAYLOAD_LABEL + ", DTB, скрипты), затем insmod + plan/load + kexec.\n\n" +
                                         "Устройство уйдёт в перезагрузку в target. Это займёт 1–3 минуты. Обычный reboot потом вернёт сток.\n\n" +
                                         "boot_id: " + cs.bootId + "\nЯдро: " + cs.kernel + "\n\nПродолжить?")
                                 .setNegativeButton("Отмена", null)

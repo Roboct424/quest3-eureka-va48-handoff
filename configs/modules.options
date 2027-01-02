@@ -5,4 +5,4 @@ options smcinvoke_mod handoff_probe_once=0
 options qcom_scm r70_fail_stop=1
 options tmecom_intf r70_fail_stop=1
 options msm_drm r73_rsc_mode2_exit=2 r73_splash_probe=0 r73_dcp_left=0 r73_cp_ms=0
-
+options msm_kgsl handoff_rsc_wake=2

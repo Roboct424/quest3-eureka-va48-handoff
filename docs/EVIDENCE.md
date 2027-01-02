@@ -1,9 +1,56 @@
 # Evidence and artifact identity
 
-These are identifiers recorded for the successful baseline target session (`attempt57`,
-`candidate46`) and the 2027-01-01 update (`candidate56`, Gate4 Installer 2.1) from the
-local working notes. They identify what was tested; they are not a claim that a new
-build will produce the same bytes. No raw logs are redistributed.
+These are identifiers recorded for the final `v0.3.0` / Gate4 Installer 2.2 work and
+the historical baseline sessions (`attempt57`, `candidate46`; then `candidate56`,
+Installer 2.1). They identify what was tested; they are not a claim that a new build
+will produce the same bytes. No raw logs are redistributed.
+
+## 0.2. Final v0.3.0 state (2027-01-02): Gate4 Installer 2.2 / P1
+
+| Artifact | Size (bytes) | SHA-256 |
+|---|---:|---|
+| `Gate4Installer-2.2-release.apk` | 48,288,778 | `4f9271c54f8457b64ec571baec212d79865fb779e95b3eca9342e5294e8d4264` |
+| `Image.el1` (sanitized, banner builder@quest3-build) | 34,945,536 | `01577c07426ba9273c353810694f8a27066375d40545ec0db667a7f5edb31fa6` |
+| `initrd.cpio.gz` (recompressed after path sanitization) | 30,776,470 | `ee8039f81612718759b42ad6fffdce1a4580736d3063254fac647ddb534532dd` |
+| `quest_el1_kexec.ko` (path-sanitized) | 2,674,424 | `4ad40b61b9972b82827326ee5a5198e342d55be9a7d215b1fc88bd40cc25776e` |
+| `r49-init` inside initrd | 931,088 | `4f5be5fab8463c981208dd2684eaed8b000ec932d3e3c68202eeba2c9c9ee8a3` |
+
+Release certificate SHA-256: `7e9839cd27bb6fc61f9d30cff666b5c0b54978641ec2c0c7acca7b61d7c93c2b`; versionCode 13, versionName 2.2;
+release-signed v2+v3; signature changed from the debug-signed 2.1 so the old app must be uninstalled.
+Anonymization: kernel rebuilt with KBUILD_BUILD_USER=builder, KBUILD_BUILD_HOST=quest3-build,
+KBUILD_BUILD_TIMESTAMP Fri Jan 1 15:00:00 UTC 2027; final banner `5.10.246-va48-H2O #10` shows
+`builder@quest3-build`. The remaining absolute source-path strings were replaced same-length
+(the old build-home prefix -> `/build/anon0`) in Image, initrd cpio and kexec.ko; all 11 payloads
+scan clean for the original build username, hostname and home prefix. `-fmacro-prefix-map` alone
+did not remove them.
+`PAYLOAD_TOTAL` is 71,372,119. `android-go3.sh` changed to bound sync calls with
+`timeout 10` and has SHA-256
+`1bc5855159f0c5cc56e6ca817c9154a296df82d11c8fd8eb724d336043b48c2d`.
+The other seven payload files are unchanged from 2.1; the full list is
+`installer/payload.sha256`.
+
+P1 validation (2027-01-02):
+
+- **10/10 boot matrix PASS** with screen-Asleep precondition and finalizer timeout
+  **600000**: `boot_completed` in ~75-80 s, emulated storage MOUNTED, uptime
+  ~301 s, `fatal_system=0`, `crash_signals=0`, stable vrshell PID; 10 distinct
+  boot IDs.
+- **Post-cleanup 2/2 PASS** at uptime ~302 s. Run 1 recorded one unidentified
+  `crash_signals=1`; run 2 recorded 0. This single signal remains an accepted
+  residual; target lacked root access to tombstones.
+- **P1 accepted for vrshell:** the single early `EXIT_SELF` is stock baseline.
+  On a stock boot at 11:18:41 a new vrshell exit record (`pid=2317 EXIT_SELF`)
+  appeared while vrshell resumed as PID 3191 and `system_server` 1503 ran. It is
+  not the old multi-restart loop and not a target-kernel regression.
+- Earlier residuals kept for the record: the first 2.2 control boot had two
+  zygote_secondary `app_process32` SIGSEGV tombstones during libhwui constructors;
+  the first app-driven candidate46 run had two `toolbox modprobe` SIGABRT
+  tombstones. The 10/10 matrix had no `crash_signals`.
+
+The first P1 matrix attempt had a kgsl/GMU fault and returned to stock
+(`crash_unknown`); it was not retried until the screen-Asleep precondition and
+finalizer-timeout change were applied. That failure remains in the research record
+and is the reason the final validation procedure specifies the precondition.
 
 ## 0. 2027-01-01: on-device Gate4 Installer 2.1 / candidate56
 
@@ -157,3 +204,18 @@ candidate56 observer equal to the as-tested source. `0005` was verified separate
 against the same loader base and is unchanged by the candidate56 update.
 
 See `evidence/SHA256SUMS` for checksums of the files distributed in this repository.
+
+
+## 2027-01-02: finalizer 600000 + screen-Asleep precondition; P1 matrix 10/10
+
+After a screen-Asleep precondition before kexec and observer `dalvik.vm.finalizer-timeout-ms=600000` (was 60000), a 10-boot matrix passed 10/10: each reached boot_completed (~75-80 s), storage MOUNTED, uptime ~301 s, fatal_system=0, crash_signals=0, vrshell PID stable, prekexec=Asleep. APK 4f9271c54f8457b64ec571baec212d79865fb779e95b3eca9342e5294e8d4264; initrd ee8039f81612718759b42ad6fffdce1a4580736d3063254fac647ddb534532dd (30,776,470 B); r49-init 4f5be5fa...; msm_kgsl unchanged from candidate56. Each boot still records one vrshell EXIT_SELF (not a loop).
+
+
+## 2027-01-02 cleanup P1.7 + timeout sync
+
+UFS R73_UFS pr_emerg -> pr_debug; ufs_qcom.ko rebuilt. android-go3.sh bounded all sync calls with timeout 10. After cleanup, 2/2 validation boots PASS at uptime ~302 (fatal0; run1 had 1 crash_signals, run2 0). APK 65b5a936...; initrd ee8039f8... (30,776,470 B); PAYLOAD_TOTAL 71,372,119.
+
+
+## P1 closure: vrshell single EXIT_SELF is stock baseline
+
+Comparison 2027-01-02 11:18 MSK: on target boot after 8.3h (uptime 29916 s) latest vrshell exit was 03:00:20 pid2273 EXIT_SELF. After adb reboot to stock a new vrshell exit appeared at 11:18:41 pid2317 EXIT_SELF while vrshell resumed (PID3191) and system_server1503 ran. Therefore one early vrshell EXIT_SELF per boot is stock behavior, not a target-kernel regression. P1 is accepted with that baseline. Final cleanup build APK 4f9271c5...; initrd ee8039f8... (same validated content as before; APK rebuild hash differs because of build nondeterminism).

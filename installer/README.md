@@ -1,20 +1,28 @@
 # Gate4 Installer APK
 
 Root-powered kexec launcher for the Quest 3 (eureka) r73 target. The first
-working app (1.0) drove the attempt57-style handoff; the current 2.1 release
+working app (1.0) drove the attempt57-style handoff; the current 2.2 release
 embeds candidate56 and was taken through the full on-device flow.
 
 ## Artifact
 
-- Release asset: [`Gate4Installer-2.1-debug.apk`](https://github.com/Roboct424/quest3-eureka-va48-handoff/releases/download/v0.2.0/Gate4Installer-2.1-debug.apk)
-- SHA-256: `bd81f3051ce3963c6343dcf5be44b023d2a08d382cd89aacab89f5bd0ec2ce2d`
-- package `com.gate4.installer`, versionCode 12, versionName 2.1
-- minSdk 29 / targetSdk 34, debug-signed (v3). Install with:
-  `adb install -r Gate4Installer-2.1-debug.apk`
+- Release asset: [`Gate4Installer-2.2-release.apk`](https://github.com/Roboct424/quest3-eureka-va48-handoff/releases/download/v0.3.0/Gate4Installer-2.2-release.apk)
+- SHA-256: `4f9271c54f8457b64ec571baec212d79865fb779e95b3eca9342e5294e8d4264`
+- package `com.gate4.installer`, versionCode 13, versionName 2.2
+- minSdk 29 / targetSdk 34, release-signed with APK Signature Scheme v2 + v3.
+  Release certificate SHA-256: `7e9839cd27bb6fc61f9d30cff666b5c0b54978641ec2c0c7acca7b61d7c93c2b`
 
-This is a debug-signed research build, not a production-signed app. It embeds
-an early experimental kernel payload and must only be used with a recovery
-path (a normal reboot returns to stock).
+2.1 was debug-signed, so its signature does not match this release. Uninstall the old app once
+(`adb uninstall com.gate4.installer`) before installing 2.2; local app logs/settings are lost.
+This remains an experimental research app with an experimental kernel payload; use a recovery path
+(a normal reboot returns to stock).
+
+The final P1 state is 2.2 with `finalizer-timeout-ms=600000`, a screen-Asleep
+precondition before kexec, the P1.7 cleanup, and a 10/10 short boot matrix
+(plus 2/2 after cleanup). The one early vrshell `EXIT_SELF` per boot is stock
+baseline and is not a target regression. See
+[../docs/RELEASE-v0.3.0.md](../docs/RELEASE-v0.3.0.md) for the full final
+change list, residuals and payload hashes.
 
 ## What the app does
 

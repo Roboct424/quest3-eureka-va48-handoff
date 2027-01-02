@@ -183,7 +183,7 @@ recorded for those sessions; they are not a guarantee for a fresh attempt.
 ## 6. What is intentionally absent
 
 - No `Image.el1` or `initrd.cpio.gz` in git and no vendor firmware or stock images.
-  The large payload members are only inside the debug APK attached to the release, with
+  The large payload members are only inside the release-signed APK 2.2 attached to the release, with
   hashes in [`../installer/payload.sha256`](../installer/payload.sha256).
 - No raw `/proc/kmsg` or dmesg logs; they contain device and network details.
 - No generated helper binaries, toolchain or build host.
@@ -192,3 +192,14 @@ recorded for those sessions; they are not a guarantee for a fresh attempt.
 
 The source patches and the exact as-tested configs/lists are the reproducible part. See
 [EVIDENCE.md](EVIDENCE.md) for hashes of the artifacts that were actually booted.
+
+
+## Anonymized 2.2 rebuild
+
+For Gate4 Installer 2.2 the kernel was rebuilt with:
+`KBUILD_BUILD_USER=builder KBUILD_BUILD_HOST=quest3-build KBUILD_BUILD_TIMESTAMP='Fri Jan  1 15:00:00 UTC 2027'`.
+This changes the linux_banner; the resulting Image was then sanitized by replacing
+the old build-home prefix with the same-length `/build/anon0` in Image.el1, the decompressed initrd cpio
+(recompressed with its original bootconfig tail appended) and quest_el1_kexec.ko. The
+`-fmacro-prefix-map`/`-fdebug-prefix-map` flags alone did not remove the remaining BTF/WARN
+path strings. See EVIDENCE.md section 0.2 for hashes.

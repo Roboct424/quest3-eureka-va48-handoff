@@ -4,7 +4,6 @@
 
     <application
         android:allowBackup="false"
-        android:debuggable="true"
         android:label="Gate4 Installer"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 

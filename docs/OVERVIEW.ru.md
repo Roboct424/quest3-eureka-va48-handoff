@@ -3,14 +3,14 @@
 Краткое описание исследования. Основной документ на английском —
 [README.md](../README.md), технические детали — [FINDINGS.md](FINDINGS.md).
 
-**Скачать:** [Gate4Installer-2.1-debug.apk](https://github.com/Roboct424/quest3-eureka-va48-handoff/releases/download/v0.2.0/Gate4Installer-2.1-debug.apk)
-— debug-сборка для исследования. SHA-256
-`bd81f3051ce3963c6343dcf5be44b023d2a08d382cd89aacab89f5bd0ec2ce2d`.
+**Скачать:** [Gate4Installer-2.2-release.apk](https://github.com/Roboct424/quest3-eureka-va48-handoff/releases/download/v0.3.0/Gate4Installer-2.2-release.apk)
+— release-подпись (сертификат SHA-256 `7e9839cd27bb6fc61f9d30cff666b5c0b54978641ec2c0c7acca7b61d7c93c2b`). SHA-256
+`4f9271c54f8457b64ec571baec212d79865fb779e95b3eca9342e5294e8d4264`.
 
 ## Что сделано
 
 Собрано и загружено в RAM исследовательское ядро
-`Linux 5.10.246-va48-H2O #5 SMP PREEMPT Tue Dec 29 16:26:40 MSK 2026` для Quest 3
+`Linux 5.10.246-va48-H2O #10 SMP PREEMPT Fri Jan 1 15:00:00 UTC 2027` для Quest 3
 (`eureka`). На нём штатная Horizon OS (Android 14, сборка `52433670048800520`)
 поднялась до обычного интерфейса шлема. Проверено на одном экземпляре. Первая
 успешная сессия — `attempt57` (initrd `candidate46`, plan v7); 1 января 2027 запуск
@@ -38,12 +38,12 @@
 - перенесённые с Quest 3S `handoff/r73`-драйверы, которые не переинициализируют уже
   работающее железо, и исправления `eureka`.
 
-## Что добавилось 1 января 2027
+## Что добавилось 1–2 января 2027
 
-- **Gate4 Installer 2.1** — Android-приложение `com.gate4.installer`. На шлеме
+- **Gate4 Installer 2.2** — Android-приложение `com.gate4.installer`. На шлеме
   проверяет сборку/ядро/root/батарею/место, сверяет SHA-256 11 вложенных файлов,
   копирует их в `/data/local/tmp/q3a`, делает `insmod`, `plan`, `load` и запускает
-  `exec`. Исходник — в `installer/`, APK — в релизе `v0.2.0`. Приложение не содержит
+  `exec`. Исходник — в `installer/`, APK — в релизе `v0.3.0`. Приложение не содержит
   эксплойта: оно использует уже выданный Cleanroot root. Настроенный Cleanroot сам
   восстанавливает root после каждой загрузки, так что отдельный ADB-шаг в обычной
   работе не нужен.
@@ -53,23 +53,34 @@
   capability-полей (`capfix_488`). Gate4 Installer раньше получал `[deny]` как uid
   10232; после добавления в список root выдаётся штатно.
 - **candidate47/49** — ограничение нагрузки `telemetry`/`ovr_crashuploader64`
-  (nice 19, CPU0) и установка `dalvik.vm.finalizer-timeout-ms=60000` до старта
-  zygote; это убрало soft-reboot `system_server` из-за зависшего
-  `MediaPlayer.finalize()`.
+  (nice 19, CPU0) и установка `dalvik.vm.finalizer-timeout-ms` до старта
+  zygote (сначала 60000, в финальной P1-сборке **600000**); это убрало
+  soft-reboot `system_server` из-за зависшего `MediaPlayer.finalize()`.
 - **candidate50–56** — обход позднего монтирования emulated storage: после
   `boot_completed` observer запускает shell-хелпер с окружением zygote и монтирует
   `emulated;0`. В проверочной загрузке хранилище смонтировалось к ~67 с, а vrshell
   перестал перезапускаться по кругу (~57 раз до исправления).
+- **Gate4 Installer 2.2** — release-подпись (сертификат SHA-256
+  `7e9839cd…c2b`), `versionCode 13`, без `debuggable`. Ядро пересобрано как
+  `#10` с `builder@quest3-build`, пути сборочной машины из payload вычищены.
+- **P1 принят:** 10/10 коротких загрузок с precondition «экран спит перед kexec»,
+  `finalizer 600000`, storage смонтирован, `fatal_system=0`, `crash_signals=0`,
+  uptime ~301 с. После P1.7 cleanup — 2/2 PASS; в одном из этих двух прогонов
+  остался один неатрибутированный `crash_signals=1`. Одиночный ранний
+  `vrshell EXIT_SELF` воспроизводится и на стоковой загрузке, поэтому это не
+  регрессия target-ядра. Подробности — в
+  [RELEASE-v0.3.0.md](RELEASE-v0.3.0.md).
 
 Подробности, измерения и оговорки — в [UPDATE-2027-01-01.md](UPDATE-2027-01-01.md)
 и [installer/README.md](../installer/README.md).
 
 ## Чего пока нет
 
-Это основа, а не готовая система для PC-VRChat. DroidDeck, SteamVR, Proton/FEX и
-VRChat в рамках этого результата не запускались. Отдельной проверки пользовательских
-адресов около 2^48, NTSync и контейнеров нет. `msm_video.ko` не загружен, камеры
-passthrough работали медленно, SELinux остался в enforcing (аргументы
+Это основа, а не готовая система для PC-VRChat. P2 ещё не начат: DroidDeck,
+SteamVR, Proton/FEX и VRChat не запускались. Отдельной проверки пользовательских
+адресов около 2^48, NTSync и контейнеров нет; полноценной иммерсивной VR-сессии
+тоже не было. `msm_video.ko` не загружен, камеры passthrough работали медленно,
+SELinux остался в enforcing (аргументы
 `androidboot.selinux=permissive` эффекта не дали). Подробный список ограничений —
 в [FINDINGS.md](FINDINGS.md#6-limits-and-open-questions).
 
@@ -97,11 +108,13 @@ initrd; Quest 3S и другие устройства не поддержива�
   этого нужны;
 - `docs/UPDATE-2027-01-01.md` — приложение, Cleanroot allowlist/capabilities и
   исправления загрузки candidate47–56;
+- `docs/RELEASE-v0.3.0.md` — финальные изменения 2.2/P1, подпись, обезличенный
+  образ, payload-хеши и результаты проверок;
 - `docs/EVIDENCE.md` — SHA-256 финальных образов, ключевых модулей и патчей, факты
   успешной загрузки.
 
 В репозитории нет вендорских прошивок, сырых логов и дампов устройства. Крупные
-бинарные части полезной нагрузки не хранятся в git — они упакованы в debug APK,
+бинарные части полезной нагрузки не хранятся в git — они упакованы в release-signed APK 2.2,
 прикреплённый к релизу; их SHA-256 перечислены в `installer/payload.sha256`.
 Патчи проверены применением к чистому upstream-снимку; итоговые изменённые файлы
 совпали с рабочими файлами, на которых получен результат.

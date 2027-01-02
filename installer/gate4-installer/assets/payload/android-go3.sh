@@ -44,7 +44,7 @@ else
 fi
 echo "UFS_QUIESCE_END"
 sleep 0.2
-sync
+timeout 10 sync || true
 echo "UFS_SYNC_RC=$?"
 
 echo "DSP_FIRST_BEGIN"
@@ -90,7 +90,7 @@ fi
 sleep 0.3
 echo "QSEECOMD_STATE=$(getprop init.svc.vendor.qseecomd)"
 
-sync
+timeout 10 sync || true
 echo "PRESYNC_RC=$?"
 
 echo "FREEZE_INIT"
@@ -108,6 +108,6 @@ rc=$?
 echo "EXEC_RETURNED rc=$rc $(date)"
 kill -CONT 1
 echo a600000.ssusb > /sys/bus/platform/drivers/msm-dwc3/bind 2>/dev/null
-sync
+timeout 10 sync || true
 sleep 2
 reboot

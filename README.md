@@ -6,17 +6,19 @@ stock Android 14 / Horizon OS userspace to the headset UI.
 
 > **Status: research bring-up, not a supported product.**
 > The first verified target session was `attempt57` (`candidate46` initrd + plan v7).
-> On 2027-01-01 the on-device **Gate4 Installer 2.1** drove the handoff from the
-> headset itself, and `candidate56` fixed two boot-stability problems. DroidDeck,
+> By 2027-01-02 the release-signed **Gate4 Installer 2.2** (release `v0.3.0`) drove
+> the handoff from the headset itself, and the P1 boot-stability work was accepted
+> (10/10 matrix; the single early vrshell `EXIT_SELF` is stock baseline). DroidDeck,
 > SteamVR, Proton/FEX and VRChat were still not run. One Quest 3 and one stock build
 > were tested; other units, firmware builds and hardware revisions are untested.
 
 Russian overview: [docs/OVERVIEW.ru.md](docs/OVERVIEW.ru.md).
 
-**Download:** [Gate4Installer-2.1-debug.apk](https://github.com/Roboct424/quest3-eureka-va48-handoff/releases/download/v0.2.0/Gate4Installer-2.1-debug.apk)
-— debug-signed research build, 48,288,978 bytes, SHA-256
-`bd81f3051ce3963c6343dcf5be44b023d2a08d382cd89aacab89f5bd0ec2ce2d`.
-Details and caveats: [installer/README.md](installer/README.md) and
+**Download:** [Gate4Installer-2.2-release.apk](https://github.com/Roboct424/quest3-eureka-va48-handoff/releases/download/v0.3.0/Gate4Installer-2.2-release.apk)
+— release-signed build, 48,288,778 bytes, SHA-256
+`4f9271c54f8457b64ec571baec212d79865fb779e95b3eca9342e5294e8d4264`. Release certificate SHA-256
+`7e9839cd27bb6fc61f9d30cff666b5c0b54978641ec2c0c7acca7b61d7c93c2b`. The 2.1 APK was debug-signed: uninstall the old app once before installing 2.2.
+Details: [installer/README.md](installer/README.md), [docs/RELEASE-v0.3.0.md](docs/RELEASE-v0.3.0.md) and
 [docs/UPDATE-2027-01-01.md](docs/UPDATE-2027-01-01.md).
 
 ## Result at a glance
@@ -26,13 +28,13 @@ Details and caveats: [installer/README.md](installer/README.md) and
 | Headset | Quest 3, codename `eureka`, 8 GB RAM |
 | Stock software | Android 14, build `52433670048800520` |
 | Stock kernel | `5.10.246-gd018cc32fc4f` (VA39, 3-level tables) |
-| Injected kernel | `Linux 5.10.246-va48-H2O #5 SMP PREEMPT Tue Dec 29 16:26:40 MSK 2026` |
+| Injected kernel | `Linux 5.10.246-va48-H2O #10 SMP PREEMPT Fri Jan 1 15:00:00 UTC 2027` (builder@quest3-build) |
 | Kernel layout | 4 KiB pages, 4-level page tables, `CONFIG_ARM64_VA_BITS=48` |
 | Injection | Cleanroot -> EL1 kexec-style handoff; target kernel, DTB, initrd and modules stay in RAM |
 | Normal reboot | Returns the stock `5.10.246-gd018cc32fc4f` kernel; no partition was written |
-| On-device launcher | `Gate4 Installer` APK 2.1 (`com.gate4.installer`): preflight, SHA checks, copy, insmod, plan/load and exec from the headset UI, using root already granted by Cleanroot |
+| On-device launcher | `Gate4 Installer` APK 2.2 (`com.gate4.installer`): preflight, SHA checks, copy, insmod, plan/load and exec from the headset UI, using root already granted by Cleanroot |
 | Verified target state (attempt57) | `sys.boot_completed=1`; `com.oculus.vrshell/.HomeActivity` focused; USB ADB and Wi-Fi with internet working; crash buffer empty; system/display/orchestrator services running |
-| Latest verified state (candidate56) | App-driven boot; emulated storage mounted by ~67 s; vrshell stable; `system_server` alive at 108 s; load average 2.67; 0 fatal system-process crash records; finalizer timeout 60000 ms |
+| Final verified state (2.2 / P1) | 10/10 boots with screen-Asleep precondition and finalizer timeout 600000: `boot_completed` in ~75-80 s, storage MOUNTED, ~301 s uptime, `fatal_system=0`, `crash_signals=0`, stable vrshell PID. Post-cleanup 2/2 PASS (one run had a single unidentified `crash_signals=1`). One early vrshell `EXIT_SELF` also occurs on stock baseline. |
 
 The UI **looks like stock Horizon OS because the userspace is stock**. The work replaced
 the kernel underneath it; it did not replace the launcher, Android framework or Oculus
@@ -74,8 +76,8 @@ The kernel image is unchanged, but the boot path and stability improved:
 - **Gate4 Installer** now performs the same flow on device: preflight checks,
   embedded payload verification, copy to `/data/local/tmp/q3a`, `insmod`, plan/load,
   then launch. It reports progress and failures, saves/shares logs, and requires an
-  existing root provider — it does not embed an exploit. The release APK is attached
-  to `v0.2.0`; the source is in [`installer/`](installer/). On the configured headset
+  existing root provider — it does not embed an exploit. The current release APK is
+  attached to `v0.3.0`; the source is in [`installer/`](installer/). On the configured headset
   Cleanroot re-establishes root automatically after each boot, so normal use needs no
   manual ADB/timer step.
 - **Root authorization** moved into the separate
@@ -84,8 +86,9 @@ The kernel image is unchanged, but the boot path and stability improved:
   refused as peer uid 10232, receives uid 0 after being enabled there. Cleanroot also
   reports deterministic full capabilities (20/20 fresh capability checks).
 - **candidate47/49** throttled telemetry/uploader threads and raised Android's
-  finalizer watchdog timeout to 60000 ms in time for zygote, removing a
-  `system_server` soft-reboot caused by a stuck `MediaPlayer.finalize()`.
+  finalizer watchdog timeout (60000 ms initially; **600000 ms in the final P1
+  build**) in time for zygote, removing a `system_server` soft-reboot caused by a
+  stuck `MediaPlayer.finalize()`.
 - **candidate50–56** work around late emulated-storage mount: at boot completion the
   observer starts a shell-context helper with zygote's environment and mounts
   `emulated;0`. In the recorded boot this stopped the ~57-times vrshell restart loop;
@@ -94,6 +97,9 @@ The kernel image is unchanged, but the boot path and stability improved:
 The full account, what was measured, and what remains open are in
 [docs/UPDATE-2027-01-01.md](docs/UPDATE-2027-01-01.md). The observer delta from
 candidate46 to candidate56 is `patches/0006-eureka-observer-c47-c56.patch`.
+The final 2.2/P1 state — release signing, anonymized kernel/path sanitization,
+finalizer 600000, screen-Asleep precondition, 10/10 matrix and P1 acceptance — is
+in [docs/RELEASE-v0.3.0.md](docs/RELEASE-v0.3.0.md).
 
 ## Compatibility boundary
 
@@ -118,14 +124,16 @@ stock kernel `5.10.246-gd018cc32fc4f`.
 | [configs/](configs/) | Final kernel config, module load/option lists and the as-tested plan script |
 | [docs/FINDINGS.md](docs/FINDINGS.md) | Technical report: source stack, boot path, fixes, evidence and limits |
 | [docs/UPDATE-2027-01-01.md](docs/UPDATE-2027-01-01.md) | On-device installer, Cleanroot allowlist/capabilities, candidate47–56 boot-stability fixes |
-| [docs/RELEASE-v0.2.0.md](docs/RELEASE-v0.2.0.md) | Release notes and download identifiers for Gate4 Installer 2.1 |
+| [docs/RELEASE-v0.3.0.md](docs/RELEASE-v0.3.0.md) | Release notes and download identifiers for Gate4 Installer 2.2 / v0.3.0 |
+| [docs/RELEASE-v0.2.0.md](docs/RELEASE-v0.2.0.md) | Historical release notes for the first installer release (2.1) |
 | [docs/REPRODUCING.md](docs/REPRODUCING.md) | How to reconstruct the build and what is intentionally not bundled |
 | [docs/EVIDENCE.md](docs/EVIDENCE.md) | Final identifiers, hashes and verification facts |
 | [installer/](installer/) | Gate4 Installer source, public build script, payload scripts/hashes and its README |
 | [tools/](tools/) | Reference initrd builder and helper notes |
 
-The only binary distributed here is the debug APK attached to the GitHub Release; no
-vendor firmware, stock ramdisk contents, raw kernel logs or device dumps are published.
+The only binary distributed here is the release-signed APK attached to the GitHub
+Release; no vendor firmware, stock ramdisk contents, raw kernel logs or device dumps
+are published.
 The kernel image and initrd are identified by SHA-256 in
 [docs/EVIDENCE.md](docs/EVIDENCE.md); patches, configs and installer source are the
 reusable part.
