@@ -1,0 +1,9 @@
+P2.3 Anland window attempt (2027-01-02 target, container arch)
+Socket discovered via /proc/net/unix: /data/local/Droidspaces/Net/anland-a9cb732d3607c67bb722c35ff4f7191d.sock
+Arch .asock file stat: root root 0644 72 bytes at /data/local/Droidspaces/Pids/arch.asock (contents unreadable by shell: permission denied)
+am start -a android.intent.action.MAIN -n com.anland.consumer/.SecondaryActivity -f 0x18000000 --es socket_path <socket> --es window_name arch
+Result: process com.anland.consumer PID8675 started, then logcat:
+  W Anland: root socket probe failed: java.io.IOException: Cannot run program "su": error=2, No such file or directory
+  I Anland: onDestroy: releasing native and immersive input
+No Anland window shown. KDE container processes still alive: kwin_wayland, startplasma-wayland, plasmashell.
+Need a working root provider in PATH for the consumer (target has only Cleanroot /data/local/tmp/su, rootd not working on target), or expose socket via accessible path/bind mount with correct SELinux.

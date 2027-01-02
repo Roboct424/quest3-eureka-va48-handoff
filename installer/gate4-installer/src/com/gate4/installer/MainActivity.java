@@ -62,8 +62,8 @@ import java.util.zip.ZipFile;
  */
 public class MainActivity extends Activity {
     private static final String TAG = "Gate4Installer";
-    private static final String PAYLOAD_LABEL = "candidate56";
-    private static final String VERSION = "2.2 (2027-01-01; " + PAYLOAD_LABEL + " / plan v7)";
+    private static final String PAYLOAD_LABEL = "earlystorage";
+    private static final String VERSION = "2.3 (2027-01-02; " + PAYLOAD_LABEL + " / plan v7)";
     private static final String DEST = "/data/local/tmp/q3a";
     private static final String PREFS = "gate4_installer";
 
@@ -81,12 +81,12 @@ public class MainActivity extends Activity {
             "write_uh8"
     };
     private static final long[] SIZES = new long[]{
-            34945536L, 30776470L, 697994L, 851848L, 2674424L,
+            34945536L, 30776883L, 697994L, 851848L, 2674424L,
             4197L, 3158L, 1092L, 360L, 710680L, 706360L
     };
     private static final String[] SHA256 = new String[]{
             "01577c07426ba9273c353810694f8a27066375d40545ec0db667a7f5edb31fa6",
-            "ee8039f81612718759b42ad6fffdce1a4580736d3063254fac647ddb534532dd",
+            "c8e4d7d367e3303c971d2a1c9353e6fe4e0a0db09a0b2a1faf763b8fbfa14186",
             "ff68c91541d26a8973a97237b65d517e5772b3a701d0de58560bc6e52bdd117f",
             "53f183bc609abc7087711e5a8fe9b9d46d031dfb44439c46b90ae25e355b0392",
             "4ad40b61b9972b82827326ee5a5198e342d55be9a7d215b1fc88bd40cc25776e",
@@ -100,7 +100,7 @@ public class MainActivity extends Activity {
     private static final boolean[] EXECUTABLE = new boolean[]{
             false, false, false, true, false, true, true, true, true, true, true
     };
-    private static final long PAYLOAD_TOTAL = 71372119L;
+    private static final long PAYLOAD_TOTAL = 71372532L;
 
     private static final String INSMOD_CMD =
             "insmod " + DEST + "/quest_el1_kexec.ko allow_tee=1 stop_remoteprocs=pas " +

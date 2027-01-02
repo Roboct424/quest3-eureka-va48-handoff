@@ -107,9 +107,11 @@ unchanged from 2.1.
   Play-ready. It has no per-unit guarantee.
 - No full immersive VR session was done yet; the boot matrix reaches ~5 minutes
   of uptime per run with the screen asleep before kexec.
-- P2 is untouched: user-space VA48 stress, NTSync exercise, Droidspaces
-  container, SteamVR/FEX/Proton, VRChat, `msm_video` and camera performance
-  still need validation/fixes.
+- At the time of this release P2 was untouched. Later on 2027-01-02 the VA48 and
+  NTSync probes passed, and the Droidspaces Arch KDE container started; see
+  [P2-PROGRESS-2027-01-02.md](P2-PROGRESS-2027-01-02.md) and the 2.3 preview notes in
+  [RELEASE-v0.4.0.md](RELEASE-v0.4.0.md). SteamVR/FEX/Proton, VRChat, `msm_video` and
+  camera performance are still not validated.
 - One single `crash_signals=1` signal in the first post-cleanup validation run
   remains unattributed; there were zero such signals in all 10 matrix boots and
   in the second cleanup run. Treat as an open residual, not proof of a clean

@@ -1,0 +1,11 @@
+P2.3 Droidspaces v8.1.0 container start test (2027-01-02 target)
+- Droidspaces APK installed: com.droidspaces.app 8.1.0 versionCode 81001868
+- droidspaces aarch64 binary from release tarball
+- rootfs Alpine minirootfs 3.25.1 aarch64 sha256 ec3045bc27d4fdb0a6f4405f7f8a71058477832225c03f853f062e949d442964
+- invoked via observer FINTO root shell (script at /data/local/tmp/ntsync_test) after boot
+- droidspaces check RC=0 (Root/namespaces/seccomp/etc PASS; Owner-mapped bind mounts optional MISSING)
+- start RC=0: Container started PID 6366 Monitor 6363; show alpine RUNNING, Networking none, SELinux Enforcing
+- run cat /etc/os-release: Alpine Linux v3.25.1
+- run uname -a: Linux alpine 5.10.246-va48-H2O #10 SMP PREEMPT ... aarch64 Linux
+- configuration persisted to /data/local/Droidspaces/Containers/alpine/container.config
+- output: /data/local/tmp/ntsync-result.txt on target

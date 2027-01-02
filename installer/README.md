@@ -1,8 +1,8 @@
 # Gate4 Installer APK
 
 Root-powered kexec launcher for the Quest 3 (eureka) r73 target. The first
-working app (1.0) drove the attempt57-style handoff; the current 2.2 release
-embeds candidate56 and was taken through the full on-device flow.
+working app (1.0) drove the attempt57-style handoff; 2.2 is the validated
+release embedding candidate56, and 2.3 is an experimental earlystorage preview.
 
 ## Artifact
 
@@ -11,6 +11,14 @@ embeds candidate56 and was taken through the full on-device flow.
 - package `com.gate4.installer`, versionCode 13, versionName 2.2
 - minSdk 29 / targetSdk 34, release-signed with APK Signature Scheme v2 + v3.
   Release certificate SHA-256: `7e9839cd27bb6fc61f9d30cff666b5c0b54978641ec2c0c7acca7b61d7c93c2b`
+
+**Latest experimental preview — 2.3:** [`Gate4Installer-2.3-release.apk`](https://github.com/Roboct424/quest3-eureka-va48-handoff/releases/download/v0.4.0/Gate4Installer-2.3-release.apk)
+— 48,288,777 bytes, SHA-256
+`f44362900c7d7f29819ac3aa7ef2bc0a64381204dd7c794810e2ba05dde9b8e2`, versionCode 14,
+same signer. It embeds the earlystorage initrd (`c8e4d7d3...`, 30,776,883 bytes)
+instead of the validated `ee8039...` initrd; the rest of the payload is unchanged.
+It is a research preview and did not go through the 10/10 matrix. Use 2.2 for a
+validated installation; see [../docs/RELEASE-v0.4.0.md](../docs/RELEASE-v0.4.0.md).
 
 2.1 was debug-signed, so its signature does not match this release. Uninstall the old app once
 (`adb uninstall com.gate4.installer`) before installing 2.2; local app logs/settings are lost.

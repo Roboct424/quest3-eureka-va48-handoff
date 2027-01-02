@@ -1,0 +1,7 @@
+P2.1 VA48 user-space stress test (2027-01-02, target boot uptime~69s, kernel builder@quest3-build)
+binary: state/gate4/va48_stress sha256 24d2c35c5c4d6ffb0c8ba9d766227c59fe532506a64df014bae539b7731c5e21 (static aarch64 NDK r27c)
+VA48_MMAP_2_47 ptr=0x800000000000 errno=0 PASS
+VA48_MMAP_2_48 ptr=0xffffffffffffffff errno=12 PASS (ENOMEM)
+VA48_WRITE_READ PASS; MPROTECT_READ rc=0; MPROTECT_RW rc=0; WRITE_AFTER_MPROTECT PASS
+VA48_FORK status=0 child_wifexited=1 child_rc=0; FORK_COW_PARENT_SEES_ORIGINAL PASS (parent 0x44, child writes 0x99)
+VA48_RESULT PASS

@@ -8,9 +8,12 @@ stock Android 14 / Horizon OS userspace to the headset UI.
 > The first verified target session was `attempt57` (`candidate46` initrd + plan v7).
 > By 2027-01-02 the release-signed **Gate4 Installer 2.2** (release `v0.3.0`) drove
 > the handoff from the headset itself, and the P1 boot-stability work was accepted
-> (10/10 matrix; the single early vrshell `EXIT_SELF` is stock baseline). DroidDeck,
-> SteamVR, Proton/FEX and VRChat were still not run. One Quest 3 and one stock build
-> were tested; other units, firmware builds and hardware revisions are untested.
+> (10/10 matrix; the single early vrshell `EXIT_SELF` is stock baseline).
+> **P2 is in progress:** the VA48 smoke probe and NTSync test passed; Droidspaces runs
+> an Arch KDE/Plasma container and Anland's daemon, but no Anland window is shown yet
+> because target root/`su` access is unresolved. SteamVR, FEX, Proton and VRChat
+> were still not run. One Quest 3 and one stock build were tested; other units,
+> firmware builds and hardware revisions are untested.
 
 Russian overview: [docs/OVERVIEW.ru.md](docs/OVERVIEW.ru.md).
 
@@ -20,6 +23,13 @@ Russian overview: [docs/OVERVIEW.ru.md](docs/OVERVIEW.ru.md).
 `7e9839cd27bb6fc61f9d30cff666b5c0b54978641ec2c0c7acca7b61d7c93c2b`. The 2.1 APK was debug-signed: uninstall the old app once before installing 2.2.
 Details: [installer/README.md](installer/README.md), [docs/RELEASE-v0.3.0.md](docs/RELEASE-v0.3.0.md) and
 [docs/UPDATE-2027-01-01.md](docs/UPDATE-2027-01-01.md).
+
+**Latest experimental preview:** [Gate4Installer-2.3-release.apk](https://github.com/Roboct424/quest3-eureka-va48-handoff/releases/download/v0.4.0/Gate4Installer-2.3-release.apk)
+— 48,288,777 bytes, SHA-256
+`f44362900c7d7f29819ac3aa7ef2bc0a64381204dd7c794810e2ba05dde9b8e2`, versionCode 14,
+versionName 2.3, same release certificate. It embeds the experimental earlystorage
+initrd (`c8e4d7d3...`) and is **not** part of the 10/10 P1 validation. See
+[docs/RELEASE-v0.4.0.md](docs/RELEASE-v0.4.0.md). The validated installer remains 2.2.
 
 ## Result at a glance
 
@@ -33,8 +43,10 @@ Details: [installer/README.md](installer/README.md), [docs/RELEASE-v0.3.0.md](do
 | Injection | Cleanroot -> EL1 kexec-style handoff; target kernel, DTB, initrd and modules stay in RAM |
 | Normal reboot | Returns the stock `5.10.246-gd018cc32fc4f` kernel; no partition was written |
 | On-device launcher | `Gate4 Installer` APK 2.2 (`com.gate4.installer`): preflight, SHA checks, copy, insmod, plan/load and exec from the headset UI, using root already granted by Cleanroot |
+| Latest preview APK | 2.3 (`versionCode 14`) embeds the experimental earlystorage initrd; not part of the 10/10 validation |
 | Verified target state (attempt57) | `sys.boot_completed=1`; `com.oculus.vrshell/.HomeActivity` focused; USB ADB and Wi-Fi with internet working; crash buffer empty; system/display/orchestrator services running |
 | Final verified state (2.2 / P1) | 10/10 boots with screen-Asleep precondition and finalizer timeout 600000: `boot_completed` in ~75-80 s, storage MOUNTED, ~301 s uptime, `fatal_system=0`, `crash_signals=0`, stable vrshell PID. Post-cleanup 2/2 PASS (one run had a single unidentified `crash_signals=1`). One early vrshell `EXIT_SELF` also occurs on stock baseline. |
+| P2 progress (2027-01-02) | VA48 smoke probe PASS; NTSync semaphore/wake test PASS; Droidspaces Alpine and Arch KDE containers RUNNING; Anland daemon/KWin/Plasma start, but no Anland window yet (target has no usable `su`; non-root blocked by SELinux) |
 
 The UI **looks like stock Horizon OS because the userspace is stock**. The work replaced
 the kernel underneath it; it did not replace the launcher, Android framework or Oculus
@@ -66,8 +78,11 @@ Features compiled into the target kernel include:
 - `CONFIG_CFI_PERMISSIVE=y` and forced module loading to run the rebuilt vendor modules.
   This is a bring-up trade-off, not a security recommendation.
 
-These are kernel capabilities. A dedicated userspace high-address stress test, NTSync
-exercise, DroidDeck/SteamVR and a PC VRChat launch have **not** been validated here.
+These are kernel capabilities. The preliminary P2 probes are in
+[docs/P2-PROGRESS-2027-01-02.md](docs/P2-PROGRESS-2027-01-02.md): VA48 and NTSync
+passed, and the Arch KDE container starts the desktop processes; the Anland window
+is still blocked. SteamVR, FEX, Proton and a PC VRChat launch have **not** been
+validated here.
 
 ## Update 2027-01-01: from manual ADB to a headset app
 
@@ -76,7 +91,7 @@ The kernel image is unchanged, but the boot path and stability improved:
 - **Gate4 Installer** now performs the same flow on device: preflight checks,
   embedded payload verification, copy to `/data/local/tmp/q3a`, `insmod`, plan/load,
   then launch. It reports progress and failures, saves/shares logs, and requires an
-  existing root provider — it does not embed an exploit. The current release APK is
+  existing root provider — it does not embed an exploit. The validated release APK is
   attached to `v0.3.0`; the source is in [`installer/`](installer/). On the configured headset
   Cleanroot re-establishes root automatically after each boot, so normal use needs no
   manual ADB/timer step.
@@ -100,6 +115,27 @@ candidate46 to candidate56 is `patches/0006-eureka-observer-c47-c56.patch`.
 The final 2.2/P1 state — release signing, anonymized kernel/path sanitization,
 finalizer 600000, screen-Asleep precondition, 10/10 matrix and P1 acceptance — is
 in [docs/RELEASE-v0.3.0.md](docs/RELEASE-v0.3.0.md).
+
+## P2 progress, 2027-01-02
+
+- **VA48 smoke probe passes:** fixed `mmap` at 2^47 succeeds, 2^48 is rejected with
+  `ENOMEM`, write/read, `mprotect RW->R->RW`, and fork/COW checks pass.
+- **NTSync passes:** `/dev/ntsync` semaphore create, wait, cross-process release and
+  wake-up are demonstrated by a static target test.
+- **Droidspaces works headless:** Alpine minirootfs reaches `RUNNING`; an Arch KDE
+  Wayland rootfs starts `kwin_wayland`, `startplasma-wayland` and `plasmashell`
+  inside a container with GPU and Anland daemon enabled.
+- **Anland output is still blocked:** in root mode Anland cannot run `su` (target
+  has no active root provider there and `/data/local/tmp` is not in `PATH`);
+  non-root mode is denied by SELinux `getattr` on the Droidspaces/Net socket.
+- **Release preview:** Gate4 Installer 2.3 embeds the experimental earlystorage
+  initrd (`c8e4d7d3...`, versionCode 14). The 10/10 validation remains on 2.2's
+  `ee8039...` initrd. The preview is a testing artifact, not a new validated default.
+- **Housekeeping pending:** restore validated `ee8039...` initrd into `/data/local/tmp/q3a`
+  after tests, and replace the bootstrap script at `/data/local/tmp/ntsync_test` with
+  the real NTSync ELF.
+
+Full details and limits: [docs/P2-PROGRESS-2027-01-02.md](docs/P2-PROGRESS-2027-01-02.md).
 
 ## Compatibility boundary
 
@@ -125,15 +161,18 @@ stock kernel `5.10.246-gd018cc32fc4f`.
 | [docs/FINDINGS.md](docs/FINDINGS.md) | Technical report: source stack, boot path, fixes, evidence and limits |
 | [docs/UPDATE-2027-01-01.md](docs/UPDATE-2027-01-01.md) | On-device installer, Cleanroot allowlist/capabilities, candidate47–56 boot-stability fixes |
 | [docs/RELEASE-v0.3.0.md](docs/RELEASE-v0.3.0.md) | Release notes and download identifiers for Gate4 Installer 2.2 / v0.3.0 |
+| [docs/RELEASE-v0.4.0.md](docs/RELEASE-v0.4.0.md) | Pre-release notes for Gate4 Installer 2.3 / earlystorage and the P2 research bundle |
 | [docs/RELEASE-v0.2.0.md](docs/RELEASE-v0.2.0.md) | Historical release notes for the first installer release (2.1) |
+| [docs/P2-PROGRESS-2027-01-02.md](docs/P2-PROGRESS-2027-01-02.md) | VA48, NTSync, Droidspaces, Arch KDE and Anland test results and blockers |
 | [docs/REPRODUCING.md](docs/REPRODUCING.md) | How to reconstruct the build and what is intentionally not bundled |
 | [docs/EVIDENCE.md](docs/EVIDENCE.md) | Final identifiers, hashes and verification facts |
 | [installer/](installer/) | Gate4 Installer source, public build script, payload scripts/hashes and its README |
+| [tools/p2/](tools/p2/) | Sources and launch scripts for the P2 probe tests |
+| [evidence/p2/](evidence/p2/) | Small P2 reports (large logs/screens are not included) |
 | [tools/](tools/) | Reference initrd builder and helper notes |
 
-The only binary distributed here is the release-signed APK attached to the GitHub
-Release; no vendor firmware, stock ramdisk contents, raw kernel logs or device dumps
-are published.
+The release-signed APKs are attached to GitHub Releases; no vendor firmware, stock
+ramdisk contents, raw kernel logs or device dumps are published.
 The kernel image and initrd are identified by SHA-256 in
 [docs/EVIDENCE.md](docs/EVIDENCE.md); patches, configs and installer source are the
 reusable part.

@@ -5,6 +5,10 @@ the historical baseline sessions (`attempt57`, `candidate46`; then `candidate56`
 Installer 2.1). They identify what was tested; they are not a claim that a new build
 will produce the same bytes. No raw logs are redistributed.
 
+P2 test results recorded after this release are in
+[P2-PROGRESS-2027-01-02.md](P2-PROGRESS-2027-01-02.md). The two P2 probe binaries
+and the later installer 2.3 preview are not part of the v0.3.0 verified artifact set.
+
 ## 0.2. Final v0.3.0 state (2027-01-02): Gate4 Installer 2.2 / P1
 
 | Artifact | Size (bytes) | SHA-256 |

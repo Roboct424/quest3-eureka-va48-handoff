@@ -1,0 +1,6 @@
+P2.2 NTSync real test (2027-01-02 target boot, kernel builder@quest3-build)
+binary state/gate4/ntsync_test sha256 3526151d2bbdc04fe6cbafef7087a8b9922596e3b578a1aa17d15aca13bd587a (static aarch64 NDK r27c)
+run as root via observer FINTO child (sleep25; /data/local/tmp/ntsync_test > /data/local/tmp/ntsync-result.txt); /dev/ntsync crw------- root root
+NTSYNC_OPEN fd=3; CREATE_SEM fd=4; SEM_READ count=1 max=2; WAIT_READY rc=0 index=0 -> count=0
+fork child blocking WAIT_ANY with timeout=UINT64_MAX (timeout=0 is immediate timeout); parent SEM_RELEASE rc=0 -> child status0, SEM_CONSUMED count=0
+NTSYNC_RESULT PASS

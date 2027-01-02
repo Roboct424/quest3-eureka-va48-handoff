@@ -1,0 +1,17 @@
+P2.3 Droidspaces Arch KDE + Anland (2027-01-02, target kernel builder@quest3-build, test initrd f191)
+Rootfs: Arch-kde-Wayland-Droidspaces-rootfs-aarch64-v20261222-085701-en.tar.xz
+  release: Goldzxcbug/Droidspaces-rootfs-Desktop-builder tag droidspaces-rootfs-all-wayland
+  size 1157409048 B sha256 0b84e47ed4f8c7342d545178e924b0c0332b75b58b14034785ac4cb69ff6c3f4 (xz -t RC0)
+Anland 5.24 APK installed (com.anland.consumer versionCode 446)
+Rootfs extracted on-device from /data/local/tmp/arch-kde.tar.xz to /data/local/Droidspaces/Containers/arch/rootfs.
+droidspaces check RC=0; start RC=0:
+  Anland: daemon pid=7589 launched
+  DHCP 172.28.152.142, NAT, HW access: GPU, DNS 1.1.1.1,8.8.8.8, sandboxing enabled, SELinux Enforcing
+  Container arch RUNNING PID7595
+  /etc/os-release: Arch Linux ARM (BUILD_ID=rolling)
+  uname: Linux arch 5.10.246-va48-H2O #10 SMP PREEMPT ... aarch64 GNU/Linux
+  after 10s: kwin_wayland /usr/bin (1918608 B), startplasma-wayland present
+  ps: systemd, startplasma-wayland, kwin_wayland_wrapper, kwin_wayland PID7765, plasmashell 7772, plasma_waitforname
+  logcat has no obvious kgsl/GMU/Mesa fault at capture
+Launch method: f191 test initrd observer FINTO (root ksu context), /data/local/tmp/ntsync_test was replaced by arch_kde_boot.sh (sha cab09ad8...)
+Post-test cleanup pending: q3a initrd currently f191 (not ee80), ntsync_test is script; restore ee80 + ntsync ELF after tests.

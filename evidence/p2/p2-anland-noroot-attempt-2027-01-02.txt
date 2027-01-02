@@ -1,0 +1,8 @@
+P2.3 Anland consumer attempt with use_root=false (2027-01-02 target)
+- Created /data/data/com.anland.consumer/shared_prefs/anland_settings.xml with <boolean name="use_root" value="false"/> as u0_a232 660 app_data_file context.
+- Booted f191 again (had to re-extract arch rootfs because etc/os-release seemed missing after reboot; tar -xJf returned RC1 warnings but container started OK).
+- arch container started: Anland daemon pid7741, container PID7747, kwin_wayland PID7923, plasmashell PID7930.
+- New socket path via /proc/net/unix: /data/local/Droidspaces/Net/anland-c0a7442e80125946b72a373d8620fdf3.sock
+- am start com.anland.consumer/.SecondaryActivity with socket_path and window_name=arch.
+- logcat: avc denied { getattr } for path="/data/local/Droidspaces/Net/anland-c0a...sock" scontext=u:r:untrusted_app:... then onDestroy: releasing native and immersive input.
+Conclusion: local (non-root) probe is blocked by SELinux; root mode needs su which is absent on target. Need either working root provider for su/KernelSU grant or place socket in an app-accessible path/context.
